@@ -54,6 +54,12 @@ export async function createOrder(input: CreateOrderInput) {
   try {
     const order = await db.$transaction(
       async (tx) => {
+        // Serialise concurrent submissions that share an idempotency key, so a
+        // double-submit returns the first order instead of competing for stock.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${input.idempotencyKey}, 0))`;
+        const dup = await tx.order.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
+        if (dup) return { ...dup, __duplicate: true as const };
+
         const quote = await quoteCart(input.items, { couponCode: input.couponCode, customerEmail: input.customerEmail, tx });
         if (!quote.valid) throw new OrderError("Some items in your cart need attention.", { quote });
         if (input.couponCode && !quote.coupon) throw new OrderError(quote.couponError ?? "Coupon is not valid.", { quote });
@@ -73,7 +79,8 @@ export async function createOrder(input: CreateOrderInput) {
             data: { stock: { decrement: qty } },
           });
           if (res.count === 0) throw new OrderError(`Sorry, "${pkg.name}" just went out of stock.`);
-          reserved.push({ packageId, qty, stockAfter: pkg.stock - qty });
+          const after = await tx.productPackage.findUniqueOrThrow({ where: { id: packageId }, select: { stock: true } });
+          reserved.push({ packageId, qty, stockAfter: after.stock });
         }
 
         if (quote.coupon) {
@@ -124,12 +131,17 @@ export async function createOrder(input: CreateOrderInput) {
             data: { packageId: r.packageId, change: -r.qty, stockAfter: r.stockAfter, reason: "ORDER_RESERVED", orderId: created.id },
           });
         }
-        return created;
+        return { ...created, __duplicate: false as const };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 15_000 },
     );
-    emit({ type: "order.created", orderId: order.id, orderNumber: order.orderNumber });
-    return { order, duplicate: false };
+    const { __duplicate, ...plain } = order;
+    if (__duplicate) {
+      if (plain.customerEmail !== input.customerEmail) throw new OrderError("Duplicate request. Please refresh and try again.");
+      return { order: plain, duplicate: true };
+    }
+    emit({ type: "order.created", orderId: plain.id, orderNumber: plain.orderNumber });
+    return { order: plain, duplicate: false };
   } catch (err) {
     // Unique violation on idempotencyKey = a concurrent duplicate submission won the race.
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {

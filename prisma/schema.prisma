@@ -537,3 +537,28 @@ model Faq {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+// ───────────────────────────── Support ─────────────────────────────
+
+enum SupportStatus {
+  OPEN
+  RESOLVED
+}
+
+// Contact-form messages, answered manually by staff (email/phone/WhatsApp) and tracked here.
+model SupportMessage {
+  id          String        @id @default(cuid())
+  name        String
+  email       String
+  phone       String?
+  orderNumber String?
+  subject     String
+  message     String
+  status      SupportStatus @default(OPEN)
+  staffNote   String?
+  userId      String?
+  createdAt   DateTime      @default(now())
+  resolvedAt  DateTime?
+
+  @@index([status, createdAt])
+}

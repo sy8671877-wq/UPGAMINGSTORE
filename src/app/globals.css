@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #050409;          /* deep black — main background */
+  --color-coal: #0f0d15;         /* dark charcoal — secondary background */
+  --color-coal-2: #17141f;       /* raised surfaces */
+  --color-coal-3: #211d2b;       /* inputs, hover */
+  --color-line: #2a2535;         /* borders */
+  --color-line-strong: #3a3348;
+  --color-neon: #a855f7;         /* primary accent — neon purple */
+  --color-neon-soft: #c084fc;
+  --color-violet: #7c3aed;       /* secondary accent — electric violet */
+  --color-violet-deep: #5b21b6;
+  --color-fg: #f6f4fb;           /* primary text */
+  --color-muted: #a7a2b5;        /* secondary text */
+  --color-faint: #6f6a7d;
+  --color-success: #34d399;
+  --color-warning: #fbbf24;
+  --color-danger: #f87171;
+  --color-info: #60a5fa;
+
+  --font-display: "Chakra Petch", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --radius-card: 1.125rem;
+  --shadow-glow: 0 0 0 1px rgb(168 85 247 / 0.35), 0 8px 40px -8px rgb(168 85 247 / 0.45);
+  --shadow-glow-sm: 0 0 24px -6px rgb(168 85 247 / 0.55);
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--color-ink);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01", "cv11";
+    -webkit-font-smoothing: antialiased;
+    min-height: 100dvh;
+  }
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  ::selection {
+    background: rgb(168 85 247 / 0.45);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-neon-soft);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  input, textarea, select {
+    font: inherit;
+  }
+}
+
+@layer components {
+  .container-x {
+    width: 100%;
+    max-width: 80rem;
+    margin-inline: auto;
+    padding-inline: 1rem;
+  }
+  @media (min-width: 640px) {
+    .container-x { padding-inline: 1.5rem; }
+  }
+  @media (min-width: 1024px) {
+    .container-x { padding-inline: 2rem; }
+  }
+
+  .surface {
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.025), transparent 60%), var(--color-coal);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-card);
+  }
+
+  .neon-text {
+    background: linear-gradient(92deg, #e9d5ff 0%, var(--color-neon) 45%, var(--color-violet) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .grid-bg {
+    background-image:
+      linear-gradient(rgb(168 85 247 / 0.07) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(168 85 247 / 0.07) 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: radial-gradient(ellipse at 50% 30%, black 20%, transparent 75%);
+  }
+
+  .eyebrow {
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-neon-soft);
+  }
+
+  .prose-store {
+    color: var(--color-muted);
+    line-height: 1.75;
+  }
+  .prose-store h2 { color: var(--color-fg); font-size: 1.35rem; margin: 2rem 0 0.75rem; font-weight: 600; }
+  .prose-store h3 { color: var(--color-fg); font-size: 1.1rem; margin: 1.5rem 0 0.5rem; font-weight: 600; }
+  .prose-store p { margin: 0.75rem 0; }
+  .prose-store ul { list-style: disc; padding-left: 1.25rem; margin: 0.75rem 0; }
+  .prose-store li { margin: 0.35rem 0; }
+  .prose-store strong { color: var(--color-fg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@keyframes float-slow {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+@keyframes pulse-glow {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+.animate-float-slow { animation: float-slow 7s ease-in-out infinite; }
+.animate-pulse-glow { animation: pulse-glow 3.5s ease-in-out infinite; }

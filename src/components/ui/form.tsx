@@ -5,15 +5,15 @@ import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 
-export const inputClass =
-  "w-full rounded-xl border border-line bg-coal-2 px-3.5 h-11 text-sm text-fg placeholder:text-faint transition focus:border-neon focus:outline-none focus:ring-2 focus:ring-neon/25 aria-[invalid=true]:border-danger";
+import { inputClass, textareaClass } from "@/lib/styles";
+export { inputClass };
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
   return <input className={cn(inputClass, className)} {...props} />;
 }
 
 export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
-  return <textarea className={cn(inputClass, "h-auto min-h-24 py-2.5", className)} {...props} />;
+  return <textarea className={cn(textareaClass, "min-h-24", className)} {...props} />;
 }
 
 export function Select({ className, ...props }: ComponentProps<"select">) {

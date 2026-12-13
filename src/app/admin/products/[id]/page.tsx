@@ -1,0 +1,207 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeft, ExternalLink } from "lucide-react";
+import { requireAdminPage } from "@/server/auth/guards";
+import { PERMISSIONS } from "@/server/auth/permissions";
+import { db } from "@/server/db";
+import { ActionForm } from "@/components/admin/action-form";
+import { Check, F, PageHeader, Panel, Sel, Table } from "@/components/admin/ui";
+import { ProductForm } from "@/components/admin/product-form";
+import { adjustStockAction, deleteFieldAction, deletePackageAction, deleteProductAction, saveFieldAction, savePackageAction } from "@/app/actions/admin/catalog";
+import { Badge } from "@/components/ui/misc";
+import { formatNpr, paisaToNprString } from "@/lib/money";
+import { formatDateTime } from "@/lib/utils";
+
+export const metadata = { title: "Edit product" };
+
+const FIELD_TYPES: [string, string][] = [["TEXT", "Text"], ["NUMBER", "Digits only"], ["EMAIL", "Email"], ["PHONE", "Phone"], ["SELECT", "Dropdown"]];
+
+export default async function EditProduct({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
+  await requireAdminPage(PERMISSIONS.PRODUCTS_MANAGE);
+  const { id } = await params;
+  const { created } = await searchParams;
+  const [product, categories] = await Promise.all([
+    db.product.findUnique({
+      where: { id },
+      include: {
+        packages: { orderBy: [{ sortOrder: "asc" }, { pricePaisa: "asc" }], include: { _count: { select: { orderItems: true } } } },
+        inputFields: { orderBy: { sortOrder: "asc" } },
+        _count: { select: { orderItems: true } },
+      },
+    }),
+    db.category.findMany({ orderBy: { sortOrder: "asc" } }),
+  ]);
+  if (!product) notFound();
+  const moves = await db.inventoryMovement.findMany({
+    where: { packageId: { in: product.packages.map((p) => p.id) } },
+    orderBy: { createdAt: "desc" },
+    take: 15,
+    include: { package: { select: { name: true } }, actor: { select: { name: true } } },
+  });
+
+  return (
+    <div className="space-y-6">
+      <Link href="/admin/products" className="inline-flex items-center gap-1 text-sm text-muted hover:text-fg"><ArrowLeft className="size-4" /> Products</Link>
+      <PageHeader
+        title={product.name}
+        description={<>Status: <Badge tone={product.status === "ACTIVE" ? "success" : "warning"}>{product.status}</Badge> · {product._count.orderItems} order lines</>}
+        actions={product.status === "ACTIVE" ? <Link href={`/products/${product.slug}`} target="_blank" className="flex items-center gap-1 text-sm text-neon-soft">View in store <ExternalLink className="size-3.5" /></Link> : undefined}
+      />
+      {created && <p className="rounded-xl border border-success/30 bg-success/10 p-3 text-sm text-success">Product created. Now add its packages and input fields, then set status to Active.</p>}
+
+      <Panel title="Product details"><ProductForm product={product} categories={categories} /></Panel>
+
+      <Panel title="Packages, prices & stock">
+        <p className="mb-4 text-xs text-muted">Purchase cost is admin-only and is used for profit reports. Leave “Track stock” off for top-ups with unlimited supply.</p>
+        <div className="space-y-3">
+          {product.packages.map((p) => (
+            <details key={p.id} className="rounded-xl border border-line bg-coal-2">
+              <summary className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 p-4 text-sm">
+                <span className="min-w-40 font-semibold">{p.name}</span>
+                <span>{formatNpr(p.pricePaisa)}</span>
+                <span className="text-faint">cost {formatNpr(p.costPaisa)}</span>
+                <span className="text-faint">margin {formatNpr(p.pricePaisa - p.costPaisa)}</span>
+                <span>{p.stock === null ? <span className="text-faint">∞ stock</span> : <Badge tone={p.stock <= 3 ? "warning" : "neutral"}>{p.stock} in stock</Badge>}</span>
+                {!p.isActive && <Badge>hidden</Badge>}
+              </summary>
+              <div className="grid gap-6 border-t border-line p-4 lg:grid-cols-[1.4fr_1fr]">
+                <ActionForm action={savePackageAction} submitLabel="Save package">
+                  <input type="hidden" name="id" value={p.id} />
+                  <input type="hidden" name="productId" value={product.id} />
+                  <PackageFields p={p} />
+                </ActionForm>
+                <div className="space-y-6">
+                  {p.stock !== null && (
+                    <div>
+                      <h4 className="mb-2 text-sm font-semibold">Adjust stock (current: {p.stock})</h4>
+                      <ActionForm action={adjustStockAction} submitLabel="Apply" resetOnSuccess>
+                        <input type="hidden" name="packageId" value={p.id} />
+                        <div className="grid grid-cols-2 gap-3"><F label="Change (+/−)" name="change" type="number" placeholder="e.g. 10 or -2" required /><F label="Note" name="note" placeholder="Restocked codes" /></div>
+                      </ActionForm>
+                    </div>
+                  )}
+                  {p._count.orderItems === 0 && (
+                    <ActionForm action={deletePackageAction} submitLabel="Delete package" variant="danger" confirm={`Delete package "${p.name}"?`}>
+                      <input type="hidden" name="id" value={p.id} />
+                    </ActionForm>
+                  )}
+                </div>
+              </div>
+            </details>
+          ))}
+        </div>
+        <div className="mt-6 rounded-xl border border-dashed border-line-strong p-4">
+          <h3 className="mb-3 text-sm font-semibold">Add a package</h3>
+          <ActionForm action={savePackageAction} submitLabel="Add package" resetOnSuccess>
+            <input type="hidden" name="productId" value={product.id} />
+            <PackageFields />
+          </ActionForm>
+        </div>
+      </Panel>
+
+      <Panel title="Customer input fields">
+        <p className="mb-4 text-xs text-muted">What the customer must enter to receive this product (Player ID, Server ID, Zone ID, username…). Validated on the server for every order.</p>
+        <div className="space-y-3">
+          {product.inputFields.map((f) => (
+            <details key={f.id} className="rounded-xl border border-line bg-coal-2">
+              <summary className="flex cursor-pointer flex-wrap items-center gap-3 p-4 text-sm">
+                <span className="font-semibold">{f.label}</span>
+                <code className="text-xs text-faint">{f.key}</code>
+                <Badge>{f.type}</Badge>
+                {f.isRequired ? <Badge tone="neon">required</Badge> : <Badge>optional</Badge>}
+                {f.pattern && <code className="text-xs text-faint">/{f.pattern}/</code>}
+              </summary>
+              <div className="border-t border-line p-4">
+                <ActionForm action={saveFieldAction} submitLabel="Save field">
+                  <input type="hidden" name="id" value={f.id} />
+                  <input type="hidden" name="productId" value={product.id} />
+                  <FieldFields f={f} />
+                </ActionForm>
+                <div className="mt-3">
+                  <ActionForm action={deleteFieldAction} submitLabel="Remove field" variant="danger" confirm={`Remove "${f.label}"?`}><input type="hidden" name="id" value={f.id} /></ActionForm>
+                </div>
+              </div>
+            </details>
+          ))}
+          {product.inputFields.length === 0 && <p className="text-sm text-muted">No input fields — customers won&apos;t be asked for any game details.</p>}
+        </div>
+        <div className="mt-6 rounded-xl border border-dashed border-line-strong p-4">
+          <h3 className="mb-3 text-sm font-semibold">Add a field</h3>
+          <ActionForm action={saveFieldAction} submitLabel="Add field" resetOnSuccess>
+            <input type="hidden" name="productId" value={product.id} />
+            <FieldFields />
+          </ActionForm>
+        </div>
+      </Panel>
+
+      {moves.length > 0 && (
+        <Panel title="Inventory history">
+          <Table className="border-0 bg-transparent">
+            <thead><tr><th>When</th><th>Package</th><th>Change</th><th>After</th><th>Reason</th><th>By</th></tr></thead>
+            <tbody>
+              {moves.map((m) => (
+                <tr key={m.id}>
+                  <td className="text-xs text-faint">{formatDateTime(m.createdAt)}</td>
+                  <td>{m.package.name}</td>
+                  <td className={m.change > 0 ? "text-success" : "text-danger"}>{m.change > 0 ? `+${m.change}` : m.change}</td>
+                  <td>{m.stockAfter ?? "—"}</td>
+                  <td className="text-xs">{m.reason.replace(/_/g, " ").toLowerCase()}{m.note && ` · ${m.note}`}</td>
+                  <td className="text-xs">{m.actor?.name ?? "System"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </Panel>
+      )}
+
+      <Panel title="Danger zone" className="border-danger/30">
+        {product._count.orderItems > 0 ? (
+          <p className="text-sm text-muted">This product has orders and can&apos;t be deleted. Set its status to <strong>Disabled</strong> to hide it.</p>
+        ) : (
+          <ActionForm action={deleteProductAction} submitLabel="Delete product permanently" variant="danger" confirm={`Delete "${product.name}" and all its packages?`}>
+            <input type="hidden" name="id" value={product.id} />
+          </ActionForm>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+function PackageFields({ p }: { p?: { name: string; description: string | null; pricePaisa: number; compareAtPaisa: number | null; costPaisa: number; stock: number | null; isActive: boolean; sortOrder: number; maxPerOrder: number; supplierProductCode: string | null } }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <F label="Package name" name="name" defaultValue={p?.name} required placeholder="e.g. 520 Diamonds" className="sm:col-span-2 xl:col-span-3" />
+      <F label="Selling price (NPR)" name="price" defaultValue={p ? paisaToNprString(p.pricePaisa) : ""} required placeholder="699" />
+      <F label="Compare-at price (NPR)" name="compareAt" defaultValue={p?.compareAtPaisa ? paisaToNprString(p.compareAtPaisa) : ""} hint="Optional 'was' price" />
+      <F label="Purchase cost (NPR) — admin only" name="cost" defaultValue={p ? paisaToNprString(p.costPaisa) : ""} />
+      <F label="Max per order" name="maxPerOrder" type="number" defaultValue={p?.maxPerOrder ?? 10} min={1} max={100} />
+      <F label="Sort order" name="sortOrder" type="number" defaultValue={p?.sortOrder ?? 0} />
+      {p?.stock === null || !p ? <F label="Initial stock (if tracking)" name="initialStock" type="number" defaultValue={0} min={0} /> : <div />}
+      <F label="Description (optional)" name="description" defaultValue={p?.description} className="sm:col-span-2" />
+      <F label="Supplier code (future API)" name="supplierProductCode" defaultValue={p?.supplierProductCode} />
+      <div className="flex flex-wrap items-center gap-6 sm:col-span-2 xl:col-span-3">
+        <Check name="isActive" label="Active (visible)" defaultChecked={p ? p.isActive : true} />
+        <Check name="trackStock" label="Track stock" defaultChecked={p ? p.stock !== null : false} />
+      </div>
+    </div>
+  );
+}
+
+function FieldFields({ f }: { f?: { label: string; key: string; type: string; placeholder: string | null; helpText: string | null; isRequired: boolean; minLength: number | null; maxLength: number | null; pattern: string | null; patternError: string | null; options: string[]; sortOrder: number } }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <F label="Label" name="label" defaultValue={f?.label} required placeholder="Player ID" />
+      <F label="Key" name="key" defaultValue={f?.key} placeholder="player_id" hint="Auto from label if empty" />
+      <Sel label="Type" name="type" defaultValue={f?.type ?? "TEXT"} options={FIELD_TYPES} />
+      <F label="Sort order" name="sortOrder" type="number" defaultValue={f?.sortOrder ?? 0} />
+      <F label="Placeholder" name="placeholder" defaultValue={f?.placeholder} />
+      <F label="Help text / instructions" name="helpText" defaultValue={f?.helpText} className="sm:col-span-1 xl:col-span-3" />
+      <F label="Min length" name="minLength" type="number" defaultValue={f?.minLength} />
+      <F label="Max length" name="maxLength" type="number" defaultValue={f?.maxLength} />
+      <F label="Validation regex (optional)" name="pattern" defaultValue={f?.pattern} placeholder="^[0-9]{8,12}$" />
+      <F label="Regex error message" name="patternError" defaultValue={f?.patternError} />
+      <F label="Dropdown options (one per line)" name="options" type="textarea" rows={2} defaultValue={f?.options.join("\n")} className="sm:col-span-2" />
+      <div className="flex items-center"><Check name="isRequired" label="Required" defaultChecked={f ? f.isRequired : true} /></div>
+    </div>
+  );
+}

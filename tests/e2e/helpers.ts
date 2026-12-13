@@ -1,0 +1,78 @@
+import { expect, type Page } from "@playwright/test";
+import sharp from "sharp";
+import path from "node:path";
+import os from "node:os";
+import { mkdirSync } from "node:fs";
+
+export const ADMIN = {
+  email: process.env.E2E_ADMIN_EMAIL ?? "admin@upgaming.test",
+  password: process.env.E2E_ADMIN_PASSWORD ?? "AdminPass12345",
+};
+
+const dir = path.join(os.tmpdir(), "upg-e2e");
+mkdirSync(dir, { recursive: true });
+
+/** Creates a small, unique PNG so screenshots get distinct hashes per test. */
+export async function makePng(name: string, color = { r: 120, g: 60, b: 220 }) {
+  const file = path.join(dir, `${name}-${Date.now()}-${Math.random().toString(36).slice(2)}.png`);
+  await sharp({ create: { width: 320, height: 480, channels: 3, background: color } })
+    .composite([{ input: Buffer.from(`<svg width="320" height="480"><text x="20" y="60" font-size="28" fill="white">${name} ${Date.now()}</text></svg>`), top: 0, left: 0 }])
+    .png()
+    .toFile(file);
+  return file;
+}
+
+export function uniqueEmail(prefix: string) {
+  return `${prefix}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}@example.com`;
+}
+
+export async function login(page: Page, email: string, password: string) {
+  await page.goto("/login");
+  await page.fill("#email", email);
+  await page.fill("#password", password);
+  await page.click("button[type=submit]");
+  await page.waitForURL((u) => !u.pathname.startsWith("/login"));
+}
+
+export async function logout(page: Page) {
+  await page.context().clearCookies();
+}
+
+/** Adds a Free Fire package to the cart and checks out; returns the order number. */
+export async function placeFreeFireOrder(page: Page, customer: { name: string; email: string; phone: string }, opts: { coupon?: string; playerId?: string } = {}) {
+  await page.goto("/products/free-fire-diamonds");
+  await page.getByRole("radio", { name: /115 Diamonds/ }).click();
+  await page.fill("#f-player_id", opts.playerId ?? "987654321");
+  await page.getByRole("button", { name: "Buy now" }).click();
+  await page.waitForURL("**/checkout");
+  await expect(page.getByText("Total payable")).toBeVisible();
+  await page.fill("#customerName", customer.name);
+  await page.fill("#customerEmail", customer.email);
+  await page.fill("#customerPhone", customer.phone);
+  if (opts.coupon) {
+    await page.fill("#coupon", opts.coupon);
+    await page.getByRole("button", { name: "Apply" }).click();
+    await expect(page.getByText(`Coupon ${opts.coupon} applied`)).toBeVisible();
+  }
+  await page.check("input[type=checkbox]");
+  const place = page.getByRole("button", { name: /Place order/ });
+  await expect(place).toBeEnabled();
+  await place.click();
+  await page.waitForURL(/\/orders\/UPG-/);
+  const orderNumber = page.url().match(/(UPG-\d{6}-[A-Z0-9]{6})/)![1]!;
+  return orderNumber;
+}
+
+export async function submitPayment(page: Page, orderNumber: string, ref: string) {
+  await page.goto(`/orders/${orderNumber}`);
+  await page.setInputFiles("#screenshot", await makePng(ref));
+  await page.fill("#transactionReference", ref);
+  await page.getByRole("button", { name: "Submit payment proof" }).click();
+  await expect(page.getByRole("heading", { name: "Payment under review" })).toBeVisible();
+}
+
+export async function openAdminOrder(page: Page, orderNumber: string) {
+  await page.goto(`/admin/orders?q=${orderNumber}`);
+  await page.getByRole("link", { name: orderNumber }).click();
+  await expect(page.getByRole("heading", { name: orderNumber })).toBeVisible();
+}

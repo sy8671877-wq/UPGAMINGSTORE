@@ -1,27 +1,403 @@
 # UP Gaming Store
 
-A responsive, original gaming top-up storefront preview built with semantic HTML, CSS, and browser JavaScript. The interface includes seven game catalogs, search and filters, a cart, a simulated checkout, local order history and tracking, account forms, and a browser-local admin dashboard.
+Online store for game top-ups, gift cards and digital subscriptions, built for **U.P. Gaming Store Pvt. Ltd.** (Nepal, prices in NPR).
 
-## Run locally
+The store is **manual by design**. Staff verify every payment and deliver every top-up from the admin dashboard. The site does **not** check payments automatically or call any top-up API. The code is split into modules so payment gateways (Fonepay / eSewa / Khalti), supplier APIs, webhooks and notifications can be added later (see [Adding automation later](#adding-automation-later)).
 
-Open `index.html` in a modern browser, or serve this folder with any static web server. There is no build step or package installation.
+---
 
-## Store preview features
+## Contents
 
-- Browse Free Fire, PUBG Mobile, Mobile Legends, Honor of Kings, Blood Strike, Delta Force, and Roblox packages.
-- Search products, filter by game or offers, and add packages to a cart.
-- Complete a simulated checkout using a player ID, region, and a displayed payment choice.
-- View locally saved demo orders and look them up by reference.
-- Use the account and admin interfaces to preview common storefront flows.
-- Add, update, or remove catalog packages and create a local discount coupon in the demo admin view.
-- Adjust cart quantities and submit a manual Fonepay-style verification form.
+1. [Architecture](#architecture)
+2. [Requirements](#requirements)
+3. [Installation (development)](#installation-development)
+4. [Environment variables](#environment-variables)
+5. [Database setup](#database-setup)
+6. [Admin account setup](#admin-account-setup)
+7. [Running the development server](#running-the-development-server)
+8. [First-run checklist for the business](#first-run-checklist-for-the-business)
+9. [How orders work](#how-orders-work)
+10. [Testing](#testing)
+11. [Production deployment](#production-deployment)
+12. [Backup and recovery](#backup-and-recovery)
+13. [Security notes](#security-notes)
+14. [Adding automation later](#adding-automation-later)
+15. [Known limitations](#known-limitations)
 
-The cart, demo products, coupon, and order records use this browser's local storage. Account forms only simulate signing in for the current page session; passwords are not stored.
+---
 
-## Important production boundary
+## Architecture
 
-This project is a frontend concept, not a production commerce system. It does not connect to Stripe, eSewa, Khalti, Fonepay, IME Pay, a bank, a game-credit supplier, a PostgreSQL database, or a server. Demo orders do not take payment or deliver game credits. The browser-visible admin tools are intentionally not secure and must not be used to manage real customers or orders.
+| Layer | Choice | Why |
+| --- | --- | --- |
+| Framework | **Next.js 16** (App Router, Server Components, Server Actions), React 19, TypeScript | One codebase for the store, the admin and the server logic. Server Actions include built-in CSRF (Origin) checks. |
+| Database | **PostgreSQL** with **Prisma 7** (`@prisma/adapter-pg`) | Real transactions, row-level conditional updates (no overselling), parameterised queries (no SQL injection). |
+| Styling | Tailwind CSS v4, self-hosted fonts (Chakra Petch, Manrope) | Dark neon-purple theme, no external font requests. |
+| Auth | Own implementation: Argon2id password hashing, server-side sessions in the DB, role-based permissions | No third-party auth dependency; sessions can be revoked. |
+| Files | Storage abstraction (`src/server/storage`). Local disk by default | Images are re-encoded with `sharp`, which strips metadata. Payment screenshots are private and served only to staff. |
 
-A production implementation needs a maintained application stack (for example Next.js/React with Tailwind and a Node.js API), server-side authentication and role checks, PostgreSQL or Supabase persistence, validated APIs, CSRF/session protections, rate limits, audit logging, trusted payment-provider integrations with verified webhooks, and an authorized top-up supplier. Never trust client-submitted prices, coupon values, payment state, or admin permissions. Confirm local gateway and Stripe availability and merchant requirements before integration.
+Money is stored as **integer paisa** (1 NPR = 100 paisa), so there are no floating-point rounding errors. Dates in reports use **Nepal time (UTC+5:45)**.
 
-Package names, prices, discounts, reviews, ratings, and player counts on this page are illustrative demo content and should be replaced with verified information before commercial use.
+### Folder map
+
+```
+prisma/
+  schema.prisma          database schema (all tables)
+  migrations/            SQL migrations
+  seed.ts                roles, sample catalogue, payment method, FAQs, coupon
+scripts/create-admin.ts  create/promote a staff account from the command line
+src/
+  app/
+    (store)/             public storefront pages + customer account
+    admin/               admin dashboard (protected by role permissions)
+    actions/             Server Actions (form handlers); admin/* re-check permissions
+    api/admin/...        staff-only routes: payment screenshots, CSV export
+    media/[...key]       serves PUBLIC uploads only (product images, QR code)
+  components/            UI (store/, admin/, ui/)
+  domain/                pure business rules: order status machine, pricing, coupons, input validation
+  lib/                   money formatting, validation schemas, helpers
+  server/
+    auth/                passwords, sessions, permissions, guards
+    orders/              cart quoting, order creation, status transitions, refunds
+    payments/            manual payment proof, approve/reject, provider registry
+    fulfillment/         manual fulfilment, provider registry for future APIs
+    events/              domain-event bus + email notifications
+    reports/             financial reports + CSV
+    security/            rate limiting, request metadata
+    storage/             file storage + image processing
+    audit.ts             admin activity log
+    settings.ts          website settings (editable from admin)
+tests/
+  unit/                  Vitest: pricing, coupons, status machine, validation, CSV
+  integration/           Vitest against a real database: stock, coupons, idempotency
+  e2e/                   Playwright: full business flows through the browser
+```
+
+---
+
+## Requirements
+
+- **Node.js 20.9+** (developed and tested on Node 22)
+- **PostgreSQL 14+** (developed and tested on PostgreSQL 16)
+- About 1 GB of disk for dependencies and the build
+
+---
+
+## Installation (development)
+
+```bash
+git clone <your-repo-url> upgamingstore
+```
+
+```bash
+cd upgamingstore
+```
+
+```bash
+npm install
+```
+
+```bash
+cp .env.example .env
+```
+
+Then edit `.env` (see the next section). At minimum, set `DATABASE_URL` and `SESSION_SECRET`.
+
+---
+
+## Environment variables
+
+All variables are documented in [`.env.example`](./.env.example). Never commit `.env`; it is already in `.gitignore`.
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `DATABASE_URL` | **yes** | PostgreSQL connection string, e.g. `postgresql://user:pass@host:5432/upgaming?schema=public`. |
+| `SESSION_SECRET` | **yes** | At least 32 random characters. Signs the cookie that lets guests view their own orders. Generate with `openssl rand -base64 48`. If you change it, existing guest order links stop working (customers can still use **Track order**). |
+| `APP_URL` | yes in production | Public URL with no trailing slash, e.g. `https://upgamingstore.com`. Used in emails and password-reset links. |
+| `STORAGE_DIR` | no (default `./storage`) | Where uploads are stored. Holds **private payment screenshots**: keep it outside any public web root, persistent and backed up. |
+| `TRUST_PROXY` | no (default `false`) | Set to `true` only behind a reverse proxy you control that sets `X-Forwarded-For`. Otherwise attackers could fake their IP and get around rate limits. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | no | Outgoing email. Without `SMTP_HOST`, emails are printed to the server log instead. Port 465 uses implicit TLS; 587 uses STARTTLS. |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | no | If both are set, `npm run db:seed` creates a super admin. Remove them afterwards. |
+| `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD` | tests only | Admin account used by the Playwright tests. |
+
+No payment credentials are stored in environment variables or code. The Fonepay QR image and account details are uploaded by an admin in **Admin → Payments**.
+
+---
+
+## Database setup
+
+1. Create a database and a user (example using `psql` as the postgres superuser):
+
+   ```sql
+   CREATE ROLE upgaming WITH LOGIN PASSWORD 'choose-a-strong-password';
+   CREATE DATABASE upgaming OWNER upgaming;
+   ```
+
+2. Apply the migrations:
+
+   ```bash
+   npm run db:deploy
+   ```
+
+   (While changing the schema during development, use `npm run db:migrate` instead. It creates new migrations.)
+
+3. Seed the base data: roles, sample categories and products, the Fonepay QR payment method (no QR yet), FAQs and a sample `WELCOME5` coupon:
+
+   ```bash
+   npm run db:seed
+   ```
+
+   The seed is safe to run again; it upserts. **Sample prices, costs and products are placeholders.** Review or delete them in the admin before going live.
+
+The Prisma client is generated into `src/generated/prisma` (git-ignored). `npm run build` regenerates it automatically; after a fresh install you can also run `npm run db:generate`.
+
+---
+
+## Admin account setup
+
+There are no default admin credentials. Create the first account in one of two ways.
+
+**Option A: command line (recommended)**
+
+```bash
+npm run admin:create -- --email owner@yourdomain.com --name "Store Owner" --role super_admin
+```
+
+You are prompted for the password; it is hidden and must be at least 12 characters. For automation, pass it in the `ADMIN_PASSWORD` environment variable instead. Running the command again for an existing email updates that user's role and password.
+
+**Option B: during seeding.** Set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD`, run `npm run db:seed`, then remove both variables.
+
+Then sign in at `/login` and open `/admin`.
+
+### Roles
+
+| Role | Can do |
+| --- | --- |
+| `super_admin` | Everything, including managing staff accounts and viewing the audit log. |
+| `admin` | Catalogue, orders, payments, refunds, customers, content, coupons, reports, expenses, settings. Cannot manage staff. |
+| `support` | View and process orders, **verify payments**, add notes, view customers. No refunds, products, reports, costs or settings. (If only owners should confirm payments, remove `payments.verify` from this role in the `Role` table.) |
+| `customer` | Storefront only; can see only their own orders. |
+
+More staff can be added in **Admin → Settings → Staff** (super admin only).
+
+---
+
+## Running the development server
+
+```bash
+npm run dev
+```
+
+Open http://localhost:3000 (store) and http://localhost:3000/admin (dashboard).
+
+Other useful scripts:
+
+| Command | What it does |
+| --- | --- |
+| `npm run typecheck` | TypeScript check |
+| `npm test` | Unit tests |
+| `npm run test:integration` | Database integration tests (uses `DATABASE_URL`; **development database only**) |
+| `npm run test:e2e` | Browser tests (starts the dev server if it is not running) |
+| `npm run build` / `npm start` | Production build / server |
+
+---
+
+## First-run checklist for the business
+
+1. **Admin → Payments:** upload your Fonepay QR image and enter the account name, ID and instructions, then activate it.
+2. **Admin → Settings:** store name, contact details, social links, checkout options.
+3. **Admin → Content:** homepage hero, banners, promotions, FAQs, testimonials, footer text. Review the **policy pages** (Privacy, Terms, Refund). They ship as templates and are **not legal advice**, so have them checked.
+4. **Admin → Categories / Products:** check or replace the sample products. Set real selling prices and purchase costs, stock (empty = unlimited), the customer input fields (e.g. Player ID, Zone ID) and the delivery instructions.
+5. **Admin → Coupons:** keep, edit or disable `WELCOME5`.
+6. Testimonials: the seeded testimonial is **inactive** on purpose. Publish only genuine customer reviews.
+7. Configure SMTP so customers receive order and password-reset emails.
+
+---
+
+## How orders work
+
+```
+Pending Payment ──(customer uploads screenshot + transaction ID)──▶ Pending Verification
+Pending Verification ──(admin confirms payment received)──▶ Paid ──▶ Processing ──▶ Completed
+Pending Verification ──(admin rejects)──▶ Rejected (or back to Pending Payment so the customer can re-submit)
+Pending Payment / Pending Verification ──▶ Cancelled (stock and coupon use are released)
+Paid / Processing / Completed ──(refund recorded)──▶ Refunded
+```
+
+- **An uploaded screenshot never marks an order as paid.** Only a staff member with the payment-verification permission can approve a payment, after ticking "I confirm the money was received". The approval is written to the audit log.
+- The payment review screen warns about **duplicate screenshots** (same image hash) and **reused transaction IDs**.
+- Prices, discounts and totals are always **recalculated on the server** from current database prices. Prices sent by the browser are ignored.
+- Each checkout carries an idempotency key, so double-clicks or retries create only one order.
+- Stock is reserved with conditional database updates when the order is placed, so the store can't sell more than it has. Stock is released if the order is cancelled or rejected.
+- Every status change is stored with a timestamp and the staff member who made it. Notes can be **internal** or **visible to the customer**.
+- Unpaid orders can be bulk-cancelled from **Admin → Orders** ("Cancel stale orders").
+
+### Financial reports
+
+**Admin → Reports**: daily, weekly or monthly sales, product-wise and order-wise sales, payment records, refunds and expenses, all exportable to CSV.
+
+- **Revenue** counts only orders whose payment staff have verified, dated by the verification time. Pending payments are never revenue. Refunds are subtracted on the date they were recorded.
+- **Profit = Revenue − Product cost − Recorded expenses** (refunds are subtracted from revenue). Product cost uses the purchase cost **as it was when the order was placed**.
+
+---
+
+## Testing
+
+| Suite | Command | Covers |
+| --- | --- | --- |
+| Unit (17 tests) | `npm test` | Money formatting, coupon rules, totals, order status transitions, custom input-field validation, CSV injection protection |
+| Integration (7 tests) | `npm run test:integration` | Real DB: server-side pricing ignores browser values, field validation, no overselling under 8 concurrent checkouts, stock release on cancel, idempotent duplicate submissions, atomic coupon usage limits, paid orders can't be cancelled by the customer |
+| End-to-end (6 tests) | `npm run test:e2e` | Admin uploads the Fonepay QR; registered customer orders → uploads proof → admin verifies → processing → completed; guest order with rejected payment, re-submission, approval, refund and the refund showing in reports; double-clicking **Place order** creates exactly one order; access control (other customers and guests can't open orders or screenshots, non-staff can't open `/admin`); admin creates a product with custom input fields and the storefront enforces them |
+
+The integration and e2e tests write data, so run them **against a development database only**. The e2e tests need the seeded catalogue and an admin account. The defaults are `admin@upgaming.test` / `AdminPass12345`, created with `SEED_ADMIN_EMAIL`/`SEED_ADMIN_PASSWORD` or `admin:create`, or override them with `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD`. Global setup clears the rate-limit table before each run.
+
+---
+
+## Production deployment
+
+The app is a standard Node.js server. A typical single-server setup:
+
+1. **Server:** Linux VM (e.g. 2 vCPU / 2–4 GB RAM), Node 22, PostgreSQL 16 (on the same machine or managed), nginx or Caddy as reverse proxy with HTTPS (Let's Encrypt).
+2. **Configure** `.env` with production values: a strong unique `SESSION_SECRET`, `APP_URL=https://yourdomain`, `TRUST_PROXY=true` (behind your proxy), SMTP settings, and `STORAGE_DIR` pointing to a persistent directory outside the app folder, e.g. `/var/lib/upgaming/storage`, owned by the app user.
+3. **Build and migrate:**
+
+   ```bash
+   npm ci
+   ```
+
+   ```bash
+   npm run db:deploy
+   ```
+
+   ```bash
+   npm run build
+   ```
+
+   ```bash
+   npm run db:seed        # first deployment only
+   ```
+
+   ```bash
+   npm run admin:create -- --email you@yourdomain.com --name "Owner" --role super_admin
+   ```
+
+4. **Run** with a process manager, e.g. systemd:
+
+   ```ini
+   [Service]
+   WorkingDirectory=/srv/upgamingstore
+   EnvironmentFile=/srv/upgamingstore/.env
+   ExecStart=/usr/bin/npm start
+   Restart=always
+   User=upgaming
+   Environment=NODE_ENV=production PORT=3000
+   ```
+
+5. **Reverse proxy** (nginx example):
+
+   ```nginx
+   server {
+     server_name yourdomain.com;
+     client_max_body_size 10m;            # payment screenshots up to 5 MB
+     location / {
+       proxy_pass http://127.0.0.1:3000;
+       proxy_set_header Host $host;
+       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+       proxy_set_header X-Forwarded-Proto $scheme;
+     }
+   }
+   ```
+
+   Do **not** serve `STORAGE_DIR` directly from nginx: payment screenshots must go through the app's permission check.
+
+6. **Updates:** `git pull && npm ci && npm run db:deploy && npm run build`, then restart the service.
+
+Notes:
+
+- Run **one app instance** with local-disk storage, or move uploads to shared/object storage (implement the `StorageProvider` interface in `src/server/storage/index.ts`) before running several instances.
+- Production responses send HSTS, `X-Frame-Options: DENY`, `nosniff`, a strict referrer policy and a restrictive permissions policy. Session cookies are `HttpOnly`, `SameSite=Lax` and `Secure`.
+- Serverless platforms (e.g. Vercel) need object storage for uploads, because their local disk is not persistent.
+
+---
+
+## Backup and recovery
+
+Two things hold all business data: **the PostgreSQL database** and **the `STORAGE_DIR` folder** (product images, QR code, payment screenshots). Back up both.
+
+**Daily database backup** (cron example, keeps 30 days):
+
+```bash
+pg_dump --format=custom --file=/var/backups/upgaming/db-$(date +%F).dump "$DATABASE_URL_WITHOUT_SCHEMA_PARAM"
+```
+
+```bash
+find /var/backups/upgaming -name 'db-*.dump' -mtime +30 -delete
+```
+
+(`pg_dump` does not accept Prisma's `?schema=public` suffix; remove it from the URL for backup commands.)
+
+**Daily files backup:**
+
+```bash
+tar -czf /var/backups/upgaming/storage-$(date +%F).tar.gz -C /var/lib/upgaming storage
+```
+
+Copy backups **off the server** (another region, provider or an encrypted cloud bucket). Payment screenshots are personal financial data: encrypt off-site copies and restrict who can access them.
+
+**Restore:**
+
+1. Stop the app.
+2. Restore the database into an empty database:
+
+   ```bash
+   pg_restore --clean --if-exists --no-owner --dbname="$DATABASE_URL_WITHOUT_SCHEMA_PARAM" /var/backups/upgaming/db-YYYY-MM-DD.dump
+   ```
+
+3. Restore files:
+
+   ```bash
+   tar -xzf /var/backups/upgaming/storage-YYYY-MM-DD.tar.gz -C /var/lib/upgaming
+   ```
+
+4. Run `npm run db:deploy` (applies any newer migrations), then start the app.
+
+**Test a restore** onto a separate machine regularly; a backup that has never been restored is not a backup. If the server is compromised, rotate `SESSION_SECRET`, the database password and SMTP credentials, and reset staff passwords.
+
+---
+
+## Security notes
+
+- Passwords are hashed with **Argon2id**. Sessions are random tokens stored hashed in the database: 30 days for customers, 1 day for staff. Logging out or disabling a user revokes their sessions.
+- Login is timing-equalised to avoid revealing which emails exist; password-reset tokens are hashed, single-use and expire after 1 hour.
+- **Role-based access control:** every admin page and every admin action checks permissions on the server; hiding buttons is not relied upon.
+- **Rate limits** (stored in the DB) on login, registration, password reset, checkout, payment submission, order lookup, coupon checks and the contact form.
+- **Input validation** with Zod on every server action. Prisma uses parameterised queries; the one raw report query uses a whitelisted unit and bound parameters.
+- **XSS:** React escapes output; admin-edited content is rendered as text, not HTML.
+- **CSRF:** Server Actions reject cross-origin requests; cookies are `SameSite=Lax`.
+- **Uploads:** only JPEG/PNG/WebP up to 5 MB, verified by decoding and re-encoding the image (which strips EXIF/GPS data), stored under random names. Payment screenshots live under `private/` and are served only to staff with `Cache-Control: no-store`.
+- Purchase costs and profit are never sent to the storefront.
+- Sensitive admin actions (payment approval/rejection, status changes, refunds, price/stock changes, settings, staff and customer changes, report exports) are recorded in **Admin → Audit log**.
+
+---
+
+## Adding automation later
+
+Extension points that are already in the code:
+
+| Future feature | Where to plug it in |
+| --- | --- |
+| Fonepay / eSewa / Khalti gateway | Implement the `PaymentProvider` interface in `src/server/payments/provider.ts` and register it. Add a webhook route under `src/app/api/webhooks/<provider>/route.ts` that verifies the gateway's signature, then calls the same `approvePayment` path used by staff, so status history and audit stay consistent. |
+| Supplier / top-up API | Implement `FulfillmentProvider` in `src/server/fulfillment/provider.ts`, then set a product's fulfilment mode to `AUTOMATIC` and its provider code. Packages already have a `supplierProductCode` field. `dispatchFulfillment` runs after payment approval for automatic items only. |
+| SMS / WhatsApp / push notifications | Subscribe to domain events (`order.created`, `order.status_changed`, `payment.submitted`, …) in `src/server/events/index.ts`. |
+| Cloud file storage (S3/R2) | Implement the `Storage` interface in `src/server/storage/index.ts`. |
+
+Until a real, verified integration exists, keep products on `MANUAL`. The code deliberately contains no simulated gateway.
+
+---
+
+## Known limitations
+
+- Email delivery needs SMTP settings; without them, emails only appear in the server log.
+- Uploads use local disk by default (single-instance deployment; see Production notes).
+- Sample products, prices, costs, policies and FAQs are placeholders to be reviewed by the business.
+- No automatic payment verification or automatic top-ups, by design (see above).

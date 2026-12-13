@@ -1,0 +1,102 @@
+import "server-only";
+import { db } from "../db";
+import type { Prisma } from "@/generated/prisma/client";
+
+// Customer-facing selects NEVER include costPaisa or supplier codes.
+export const publicPackageSelect = {
+  id: true,
+  name: true,
+  description: true,
+  pricePaisa: true,
+  compareAtPaisa: true,
+  stock: true,
+  maxPerOrder: true,
+  sortOrder: true,
+} satisfies Prisma.ProductPackageSelect;
+
+export const publicProductCardSelect = {
+  id: true,
+  name: true,
+  slug: true,
+  shortDescription: true,
+  imageKey: true,
+  accentColor: true,
+  isFeatured: true,
+  isPopular: true,
+  deliveryTimeText: true,
+  createdAt: true,
+  category: { select: { name: true, slug: true } },
+  packages: {
+    where: { isActive: true },
+    select: { pricePaisa: true, compareAtPaisa: true, stock: true },
+    orderBy: { pricePaisa: "asc" },
+  },
+} satisfies Prisma.ProductSelect;
+
+export type ProductCardData = Prisma.ProductGetPayload<{ select: typeof publicProductCardSelect }>;
+
+const visibleProduct = { status: "ACTIVE", category: { isActive: true } } satisfies Prisma.ProductWhereInput;
+
+export async function listProducts(opts: {
+  q?: string;
+  category?: string;
+  sort?: "popular" | "newest" | "price_asc" | "price_desc" | "name";
+  featured?: boolean;
+  popular?: boolean;
+  take?: number;
+} = {}) {
+  const where: Prisma.ProductWhereInput = { ...visibleProduct };
+  if (opts.category) where.category = { slug: opts.category, isActive: true };
+  if (opts.featured) where.isFeatured = true;
+  if (opts.popular) where.isPopular = true;
+  if (opts.q) {
+    const q = opts.q.slice(0, 80);
+    where.OR = [
+      { name: { contains: q, mode: "insensitive" } },
+      { shortDescription: { contains: q, mode: "insensitive" } },
+      { category: { name: { contains: q, mode: "insensitive" } } },
+      { packages: { some: { name: { contains: q, mode: "insensitive" }, isActive: true } } },
+    ];
+  }
+  const orderBy: Prisma.ProductOrderByWithRelationInput[] =
+    opts.sort === "newest"
+      ? [{ createdAt: "desc" }]
+      : opts.sort === "name"
+        ? [{ name: "asc" }]
+        : [{ isPopular: "desc" }, { sortOrder: "asc" }, { name: "asc" }];
+  const products = await db.product.findMany({ where, orderBy, take: opts.take, select: publicProductCardSelect });
+  if (opts.sort === "price_asc" || opts.sort === "price_desc") {
+    const min = (p: ProductCardData) => p.packages[0]?.pricePaisa ?? Number.MAX_SAFE_INTEGER;
+    products.sort((a, b) => (opts.sort === "price_asc" ? min(a) - min(b) : min(b) - min(a)));
+  }
+  return products;
+}
+
+export async function listCategories() {
+  return db.category.findMany({
+    where: { isActive: true },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    include: { _count: { select: { products: { where: { status: "ACTIVE" } } } } },
+  });
+}
+
+export async function getProductBySlug(slug: string) {
+  return db.product.findFirst({
+    where: { slug, ...visibleProduct },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      shortDescription: true,
+      description: true,
+      imageKey: true,
+      accentColor: true,
+      instructions: true,
+      deliveryTimeText: true,
+      category: { select: { name: true, slug: true } },
+      packages: { where: { isActive: true }, select: publicPackageSelect, orderBy: [{ sortOrder: "asc" }, { pricePaisa: "asc" }] },
+      inputFields: { orderBy: { sortOrder: "asc" } },
+    },
+  });
+}
+export type ProductDetail = NonNullable<Awaited<ReturnType<typeof getProductBySlug>>>;

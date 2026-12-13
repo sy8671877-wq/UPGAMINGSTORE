@@ -1,0 +1,564 @@
+// UP Gaming Store — relational schema
+// Money convention: every monetary column is an INTEGER number of paisa (1 NPR = 100 paisa).
+// This avoids floating-point rounding errors. Convert only at the UI edge (src/lib/money.ts).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── Identity & access ─────────────────────────────
+
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique // super_admin, admin, support, customer
+  label       String
+  permissions String[] // e.g. "orders.manage", "payments.verify" — see src/server/auth/permissions.ts
+  isSystem    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  users       User[]
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String
+  phone         String?
+  passwordHash  String
+  roleId        String
+  role          Role      @relation(fields: [roleId], references: [id])
+  isActive      Boolean   @default(true)
+  disabledReason String?
+  lastLoginAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  sessions        Session[]
+  resetTokens     PasswordResetToken[]
+  orders          Order[]
+  statusChanges   OrderStatusHistory[]
+  orderNotes      OrderNote[]
+  verifiedPayments PaymentRecord[]      @relation("PaymentVerifier")
+  refunds         Refund[]
+  expenses        Expense[]
+  auditLogs       AdminActivityLog[]
+  inventoryMoves  InventoryMovement[]
+
+  @@index([roleId])
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique // SHA-256 of the cookie token; raw token never stored
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model RateLimit {
+  key         String   @id // "<bucket>:<identifier>:<windowStart>"
+  count       Int      @default(0)
+  windowStart DateTime
+  expiresAt   DateTime
+
+  @@index([expiresAt])
+}
+
+// ───────────────────────────── Catalog ─────────────────────────────
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String
+  slug        String    @unique
+  description String?
+  icon        String? // lucide icon name
+  sortOrder   Int       @default(0)
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  products    Product[]
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  DISABLED
+}
+
+// How a product is fulfilled. MANUAL is the only implemented mode today.
+// A future supplier API adds a FulfillmentProvider implementation keyed by `fulfillmentProvider`.
+enum FulfillmentMode {
+  MANUAL
+  AUTOMATIC
+}
+
+model Product {
+  id                  String          @id @default(cuid())
+  name                String
+  slug                String          @unique
+  shortDescription    String?
+  description         String?
+  imageKey            String? // storage key of the public product image
+  categoryId          String
+  category            Category        @relation(fields: [categoryId], references: [id])
+  status              ProductStatus   @default(DRAFT)
+  isFeatured          Boolean         @default(false)
+  isPopular           Boolean         @default(false)
+  instructions        String? // product-specific ordering instructions shown to customers
+  deliveryTimeText    String? // e.g. "Usually 5–30 minutes"
+  accentColor         String? // hex, used for generated card art when no image
+  sortOrder           Int             @default(0)
+  fulfillmentMode     FulfillmentMode @default(MANUAL)
+  fulfillmentProvider String          @default("manual")
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  packages    ProductPackage[]
+  inputFields ProductInputField[]
+  orderItems  OrderItem[]
+
+  @@index([categoryId])
+  @@index([status])
+}
+
+model ProductPackage {
+  id                  String    @id @default(cuid())
+  productId           String
+  product             Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name                String // e.g. "520 Diamonds"
+  description         String?
+  pricePaisa          Int // selling price
+  compareAtPaisa      Int? // optional "was" price for offers
+  costPaisa           Int       @default(0) // purchase cost — ADMIN ONLY, never sent to customers
+  stock               Int? // null = unlimited / not tracked
+  isActive            Boolean   @default(true)
+  sortOrder           Int       @default(0)
+  maxPerOrder         Int       @default(10)
+  supplierProductCode String? // reserved for future supplier API mapping
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  orderItems     OrderItem[]
+  inventoryMoves InventoryMovement[]
+
+  @@index([productId])
+}
+
+enum InputFieldType {
+  TEXT
+  NUMBER
+  EMAIL
+  PHONE
+  SELECT
+}
+
+// Configurable per-product customer input (Player ID, Server ID, Zone ID, Roblox username ...)
+model ProductInputField {
+  id           String         @id @default(cuid())
+  productId    String
+  product      Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  key          String // machine key, e.g. "player_id"
+  label        String // e.g. "Player ID"
+  type         InputFieldType @default(TEXT)
+  placeholder  String?
+  helpText     String? // display instructions
+  isRequired   Boolean        @default(true)
+  minLength    Int?
+  maxLength    Int?
+  pattern      String? // optional regex validation, e.g. ^[0-9]{6,12}$
+  patternError String?
+  options      String[] // for SELECT
+  sortOrder    Int            @default(0)
+
+  @@unique([productId, key])
+}
+
+enum InventoryReason {
+  MANUAL_ADJUSTMENT
+  ORDER_RESERVED
+  ORDER_RELEASED
+  RESTOCK
+}
+
+model InventoryMovement {
+  id        String          @id @default(cuid())
+  packageId String
+  package   ProductPackage  @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  change    Int // + adds stock, - removes stock
+  stockAfter Int?
+  reason    InventoryReason
+  orderId   String?
+  note      String?
+  actorId   String?
+  actor     User?           @relation(fields: [actorId], references: [id])
+  createdAt DateTime        @default(now())
+
+  @@index([packageId])
+  @@index([orderId])
+}
+
+// ───────────────────────────── Coupons ─────────────────────────────
+
+enum CouponType {
+  PERCENT
+  FIXED
+}
+
+model Coupon {
+  id                 String     @id @default(cuid())
+  code               String     @unique // stored uppercase
+  description        String?
+  type               CouponType
+  value              Int // PERCENT: whole percent (1–100). FIXED: paisa
+  minOrderPaisa      Int        @default(0)
+  maxDiscountPaisa   Int? // cap for percent coupons
+  usageLimit         Int? // total uses across all customers
+  perCustomerLimit   Int? // uses per email
+  usedCount          Int        @default(0)
+  startsAt           DateTime?
+  endsAt             DateTime?
+  isActive           Boolean    @default(true)
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+  orders             Order[]
+}
+
+// ───────────────────────────── Orders ─────────────────────────────
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PENDING_VERIFICATION
+  PAID
+  PROCESSING
+  COMPLETED
+  REJECTED
+  CANCELLED
+  REFUNDED
+}
+
+model Order {
+  id                 String      @id @default(cuid())
+  orderNumber        String      @unique // e.g. UPG-20261213-7KQ2XM
+  idempotencyKey     String      @unique // prevents duplicate submissions
+  userId             String?
+  user               User?       @relation(fields: [userId], references: [id])
+  customerName       String
+  customerEmail      String
+  customerPhone      String
+  status             OrderStatus @default(PENDING_PAYMENT)
+  subtotalPaisa      Int
+  discountPaisa      Int         @default(0)
+  totalPaisa         Int
+  couponId           String?
+  coupon             Coupon?     @relation(fields: [couponId], references: [id])
+  couponCode         String?
+  paymentMethod      String // payment method code, e.g. "fonepay_qr"
+  customerNote       String?
+  deliveryNote       String? // customer-visible delivery note (latest)
+  paymentVerifiedAt  DateTime? // revenue is recognised only once this is set
+  completedAt        DateTime?
+  cancelledAt        DateTime?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  items          OrderItem[]
+  payments       PaymentRecord[]
+  statusHistory  OrderStatusHistory[]
+  notes          OrderNote[]
+  refunds        Refund[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([customerEmail])
+  @@index([createdAt])
+  @@index([paymentVerifiedAt])
+}
+
+model OrderItem {
+  id            String         @id @default(cuid())
+  orderId       String
+  order         Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId     String
+  product       Product        @relation(fields: [productId], references: [id])
+  packageId     String
+  package       ProductPackage @relation(fields: [packageId], references: [id])
+  // snapshots — prices/costs at the moment of ordering, so later edits never change history
+  productName   String
+  packageName   String
+  unitPricePaisa Int
+  unitCostPaisa Int
+  quantity      Int
+  lineTotalPaisa Int
+  fieldValues   Json // { player_id: "123", server_id: "45" } with labels: [{key,label,value}]
+  fulfillmentMode FulfillmentMode @default(MANUAL)
+  createdAt     DateTime       @default(now())
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([packageId])
+}
+
+model OrderStatusHistory {
+  id              String       @id @default(cuid())
+  orderId         String
+  order           Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  fromStatus      OrderStatus?
+  toStatus        OrderStatus
+  note            String?
+  customerVisible Boolean      @default(true)
+  actorId         String?
+  actor           User?        @relation(fields: [actorId], references: [id])
+  createdAt       DateTime     @default(now())
+
+  @@index([orderId])
+}
+
+enum NoteVisibility {
+  INTERNAL
+  CUSTOMER
+}
+
+model OrderNote {
+  id         String         @id @default(cuid())
+  orderId    String
+  order      Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  authorId   String
+  author     User           @relation(fields: [authorId], references: [id])
+  visibility NoteVisibility
+  body       String
+  createdAt  DateTime       @default(now())
+
+  @@index([orderId])
+}
+
+// ───────────────────────────── Payments ─────────────────────────────
+
+enum PaymentStatus {
+  SUBMITTED // customer uploaded proof, awaiting admin
+  APPROVED
+  REJECTED
+}
+
+// Payment methods are data, not code. `provider` selects the PaymentProvider implementation
+// (src/server/payments). Today only "manual_qr" exists; eSewa/Khalti/Fonepay gateways plug in later.
+model PaymentMethod {
+  id           String   @id @default(cuid())
+  code         String   @unique // e.g. "fonepay_qr"
+  name         String
+  provider     String   @default("manual_qr")
+  isManual     Boolean  @default(true)
+  isActive     Boolean  @default(true)
+  qrImageKey   String? // private-safe public QR image (it is meant to be shown to customers)
+  accountName  String?
+  accountId    String? // e.g. merchant / phone shown to customers
+  instructions String?
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model PaymentRecord {
+  id                   String        @id @default(cuid())
+  orderId              String
+  order                Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  methodCode           String
+  provider             String        @default("manual_qr")
+  amountPaisa          Int // amount the order required at submission time
+  transactionReference String?
+  payerName            String?
+  payerPhone           String?
+  paidAt               DateTime? // customer-claimed payment time
+  status               PaymentStatus @default(SUBMITTED)
+  rejectionReason      String?
+  adminNote            String?
+  verifiedById         String?
+  verifiedBy           User?         @relation("PaymentVerifier", fields: [verifiedById], references: [id])
+  verifiedAt           DateTime?
+  gatewayPayload       Json? // reserved for automated gateways (raw verified webhook data)
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  screenshots PaymentScreenshot[]
+
+  @@index([orderId])
+  @@index([status])
+  @@index([transactionReference])
+}
+
+model PaymentScreenshot {
+  id         String        @id @default(cuid())
+  paymentId  String
+  payment    PaymentRecord @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  storageKey String        @unique // PRIVATE storage key — only served through an authorised route
+  mimeType   String
+  sizeBytes  Int
+  sha256     String // detects the same screenshot reused across orders
+  width      Int?
+  height     Int?
+  createdAt  DateTime      @default(now())
+
+  @@index([sha256])
+}
+
+// ───────────────────────────── Finance ─────────────────────────────
+
+model Refund {
+  id            String   @id @default(cuid())
+  orderId       String
+  order         Order    @relation(fields: [orderId], references: [id])
+  amountPaisa   Int
+  method        String // how the money was returned (bank transfer, Fonepay, cash ...)
+  reference     String?
+  reason        String
+  processedById String
+  processedBy   User     @relation(fields: [processedById], references: [id])
+  createdAt     DateTime @default(now())
+
+  @@index([orderId])
+  @@index([createdAt])
+}
+
+model Expense {
+  id           String   @id @default(cuid())
+  date         DateTime
+  category     String // e.g. Advertising, Hosting, Salaries, Bank fees
+  description  String
+  amountPaisa  Int
+  reference    String?
+  recordedById String
+  recordedBy   User     @relation(fields: [recordedById], references: [id])
+  createdAt    DateTime @default(now())
+
+  @@index([date])
+}
+
+// ───────────────────────────── Audit ─────────────────────────────
+
+model AdminActivityLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  action     String // e.g. "payment.approve", "product.update"
+  entityType String
+  entityId   String?
+  summary    String
+  metadata   Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([actorId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+// ───────────────────────────── Website content ─────────────────────────────
+
+// Key/value store for store-wide settings (store name, company info, contact, socials,
+// order/payment instructions, homepage copy). Values are validated JSON (src/server/settings.ts).
+model WebsiteSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model Banner {
+  id         String   @id @default(cuid())
+  title      String
+  subtitle   String?
+  eyebrow    String?
+  ctaLabel   String?
+  ctaHref    String?
+  imageKey   String?
+  isActive   Boolean  @default(true)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model Promotion {
+  id         String    @id @default(cuid())
+  title      String
+  description String?
+  badge      String?
+  couponCode String?
+  ctaLabel   String?
+  ctaHref    String?
+  imageKey   String?
+  isActive   Boolean   @default(true)
+  startsAt   DateTime?
+  endsAt     DateTime?
+  sortOrder  Int       @default(0)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
+
+model Testimonial {
+  id        String   @id @default(cuid())
+  name      String
+  context   String? // e.g. "Free Fire player"
+  quote     String
+  rating    Int      @default(5)
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+}
+
+model Faq {
+  id        String   @id @default(cuid())
+  question  String
+  answer    String
+  showOnHome Boolean @default(true)
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ───────────────────────────── Support ─────────────────────────────
+
+enum SupportStatus {
+  OPEN
+  RESOLVED
+}
+
+// Contact-form messages, answered manually by staff (email/phone/WhatsApp) and tracked here.
+model SupportMessage {
+  id          String        @id @default(cuid())
+  name        String
+  email       String
+  phone       String?
+  orderNumber String?
+  subject     String
+  message     String
+  status      SupportStatus @default(OPEN)
+  staffNote   String?
+  userId      String?
+  createdAt   DateTime      @default(now())
+  resolvedAt  DateTime?
+
+  @@index([status, createdAt])
+}

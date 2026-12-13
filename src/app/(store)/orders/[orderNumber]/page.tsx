@@ -1,0 +1,203 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { CheckCircle2, Clock, Copy, Lock, MessageSquare } from "lucide-react";
+import { getCustomerOrder } from "@/server/orders/queries";
+import { canAccessOrder } from "@/server/orders/access";
+import { getCurrentUser } from "@/server/auth/session";
+import { getSettings } from "@/server/settings";
+import { db } from "@/server/db";
+import { cancelOrderAction } from "@/app/actions/orders";
+import { OrderTimeline } from "@/components/store/order-timeline";
+import { PaymentForm } from "./payment-form";
+import { Card, StatusBadge } from "@/components/ui/misc";
+import { ButtonLink } from "@/components/ui/button";
+import { formatNpr } from "@/lib/money";
+import { formatDateTime, mediaUrl } from "@/lib/utils";
+import { STATUS_LABELS, type OrderStatusValue } from "@/domain/order-status";
+import type { FieldValue } from "@/domain/input-fields";
+
+type Props = { params: Promise<{ orderNumber: string }>; searchParams: Promise<{ placed?: string }> };
+
+export const metadata = { title: "Order", robots: { index: false } };
+
+export default async function OrderPage({ params, searchParams }: Props) {
+  const { orderNumber } = await params;
+  const { placed } = await searchParams;
+  const [order, user] = await Promise.all([getCustomerOrder(orderNumber.toUpperCase()), getCurrentUser()]);
+  if (!order) notFound();
+  if (!(await canAccessOrder(order, user))) {
+    return (
+      <div className="container-x max-w-lg py-16 text-center">
+        <Lock className="mx-auto size-10 text-neon-soft" />
+        <h1 className="mt-4 text-2xl font-bold">Verify it&apos;s you</h1>
+        <p className="mt-2 text-muted">To view this order, sign in or look it up with the email or phone used at checkout.</p>
+        <div className="mt-6 flex justify-center gap-3">
+          <ButtonLink href={`/track?order=${order.orderNumber}`}>Look up order</ButtonLink>
+          <ButtonLink href={`/login?next=/orders/${order.orderNumber}`} variant="secondary">Sign in</ButtonLink>
+        </div>
+      </div>
+    );
+  }
+
+  const [settings, method] = await Promise.all([
+    getSettings(),
+    db.paymentMethod.findUnique({ where: { code: order.paymentMethod }, select: { name: true, qrImageKey: true, accountName: true, accountId: true, instructions: true } }),
+  ]);
+  const status = order.status as OrderStatusValue;
+  const lastRejected = order.payments.find((p) => p.status === "REJECTED");
+  const qr = mediaUrl(method?.qrImageKey);
+
+  return (
+    <div className="container-x py-10 sm:py-14">
+      {placed && (
+        <div className="mb-8 flex items-start gap-4 rounded-[var(--radius-card)] border border-success/30 bg-success/5 p-5 sm:p-6">
+          <CheckCircle2 className="size-7 shrink-0 text-success" />
+          <div>
+            <h2 className="text-lg font-semibold">Order placed successfully!</h2>
+            <p className="mt-1 text-sm text-muted">
+              Your order number is <strong className="font-mono text-fg">{order.orderNumber}</strong>. Save it to track your order. Complete your payment below to continue.
+            </p>
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="eyebrow mb-2">Order</p>
+          <h1 className="font-mono text-2xl font-bold sm:text-3xl">{order.orderNumber}</h1>
+          <p className="mt-1 text-sm text-faint">Placed {formatDateTime(order.createdAt)}</p>
+        </div>
+        <StatusBadge status={order.status} />
+      </div>
+
+      <Card className="mt-8">
+        <OrderTimeline status={order.status} />
+      </Card>
+
+      <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_380px]">
+        <div className="space-y-8">
+          {status === "PENDING_PAYMENT" && (
+            <Card className="border-neon/40 shadow-glow">
+              <h2 className="text-xl font-semibold">Complete your payment</h2>
+              {lastRejected && (
+                <p className="mt-3 rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
+                  Your previous payment proof was not accepted: {lastRejected.rejectionReason}. Please submit a new one.
+                </p>
+              )}
+              <div className="mt-6 grid gap-6 md:grid-cols-[220px_1fr]">
+                <div className="text-center">
+                  {qr ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={qr} alt={`${method?.name ?? "Payment"} QR code`} className="mx-auto w-full max-w-[220px] rounded-xl border border-line bg-white p-2" />
+                  ) : (
+                    <div className="grid aspect-square place-items-center rounded-xl border border-dashed border-line-strong p-4 text-sm text-muted">
+                      The payment QR is being updated. Please contact support to pay.
+                    </div>
+                  )}
+                  {method?.accountName && <p className="mt-3 text-sm font-semibold">{method.accountName}</p>}
+                  {method?.accountId && <p className="font-mono text-xs text-muted">{method.accountId}</p>}
+                </div>
+                <div className="space-y-4">
+                  <div className="rounded-xl border border-line bg-coal-2 p-4">
+                    <p className="text-xs uppercase tracking-widest text-faint">Pay exactly</p>
+                    <p className="mt-1 font-display text-3xl font-bold neon-text">{formatNpr(order.totalPaisa)}</p>
+                    <p className="mt-2 flex items-center gap-1.5 text-xs text-muted"><Copy className="size-3" /> Add <strong className="font-mono text-fg">{order.orderNumber}</strong> in the payment remarks if your app allows.</p>
+                  </div>
+                  <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted">
+                    <li>Open your bank or wallet app and scan the {method?.name ?? "QR"}.</li>
+                    <li>Pay the exact amount shown above.</li>
+                    <li>Take a screenshot of the successful payment.</li>
+                    <li>Upload it below with the transaction ID.</li>
+                  </ol>
+                  {settings.checkout.paymentInstructions && <p className="text-xs text-faint">{settings.checkout.paymentInstructions}</p>}
+                  <p className="flex items-center gap-1.5 text-xs text-warning"><Clock className="size-3.5" /> Please pay within {settings.checkout.paymentWindowHours} hours, or the order may be cancelled.</p>
+                </div>
+              </div>
+              <div className="mt-8 border-t border-line pt-6">
+                <PaymentForm orderNumber={order.orderNumber} />
+              </div>
+            </Card>
+          )}
+
+          {status === "PENDING_VERIFICATION" && (
+            <Card>
+              <h2 className="text-lg font-semibold">Payment under review</h2>
+              <p className="mt-2 text-sm text-muted">We received your payment proof (ref <span className="font-mono text-fg">{order.payments[0]?.transactionReference}</span>). A team member will verify it manually — usually within minutes during support hours ({settings.contact.supportHours}).</p>
+            </Card>
+          )}
+
+          {order.notes.length > 0 && (
+            <Card>
+              <h2 className="flex items-center gap-2 text-lg font-semibold"><MessageSquare className="size-5 text-neon-soft" /> Messages from our team</h2>
+              <ul className="mt-4 space-y-3">
+                {order.notes.map((n) => (
+                  <li key={n.id} className="rounded-xl border border-line bg-coal-2 p-4">
+                    <p className="whitespace-pre-line break-words text-sm">{n.body}</p>
+                    <p className="mt-2 text-xs text-faint">{formatDateTime(n.createdAt)}</p>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          <Card>
+            <h2 className="text-lg font-semibold">Status history</h2>
+            <ol className="mt-4 space-y-4 border-l border-line pl-5">
+              {order.statusHistory.map((h) => (
+                <li key={h.id} className="relative">
+                  <span className="absolute -left-[25px] top-1.5 size-2.5 rounded-full bg-neon shadow-glow-sm" />
+                  <p className="text-sm font-semibold">{STATUS_LABELS[h.toStatus as OrderStatusValue]}</p>
+                  {h.note && <p className="text-sm text-muted">{h.note}</p>}
+                  <p className="text-xs text-faint">{formatDateTime(h.createdAt)}</p>
+                </li>
+              ))}
+            </ol>
+          </Card>
+        </div>
+
+        <aside className="space-y-6">
+          <Card>
+            <h2 className="text-lg font-semibold">Items</h2>
+            <ul className="mt-4 space-y-4">
+              {order.items.map((i) => (
+                <li key={i.id} className="text-sm">
+                  <div className="flex justify-between gap-3">
+                    <span className="font-medium">{i.productName}</span>
+                    <span className="font-semibold">{formatNpr(i.lineTotalPaisa)}</span>
+                  </div>
+                  <p className="text-muted">{i.packageName} × {i.quantity}</p>
+                  {(i.fieldValues as FieldValue[]).map((f) => (
+                    <p key={f.key} className="text-xs text-faint">{f.label}: <span className="font-mono text-fg/80">{f.value}</span></p>
+                  ))}
+                </li>
+              ))}
+            </ul>
+            <dl className="mt-5 space-y-2 border-t border-line pt-4 text-sm">
+              <div className="flex justify-between"><dt className="text-muted">Subtotal</dt><dd>{formatNpr(order.subtotalPaisa)}</dd></div>
+              {order.discountPaisa > 0 && <div className="flex justify-between text-success"><dt>Discount {order.couponCode && `(${order.couponCode})`}</dt><dd>−{formatNpr(order.discountPaisa)}</dd></div>}
+              <div className="flex justify-between text-base font-bold"><dt>Total</dt><dd>{formatNpr(order.totalPaisa)}</dd></div>
+              {order.refunds.length > 0 && (
+                <div className="flex justify-between text-muted"><dt>Refunded</dt><dd>{formatNpr(order.refunds.reduce((s, r) => s + r.amountPaisa, 0))}</dd></div>
+              )}
+            </dl>
+          </Card>
+          <Card>
+            <h2 className="text-lg font-semibold">Customer</h2>
+            <p className="mt-3 text-sm">{order.customerName}</p>
+            <p className="text-sm text-muted">{order.customerEmail}</p>
+            <p className="text-sm text-muted">{order.customerPhone}</p>
+          </Card>
+          {status === "PENDING_PAYMENT" && (
+            <form action={cancelOrderAction}>
+              <input type="hidden" name="orderNumber" value={order.orderNumber} />
+              <button className="w-full rounded-xl border border-line py-3 text-sm text-muted transition hover:border-danger/50 hover:text-danger">Cancel this order</button>
+            </form>
+          )}
+          <p className="text-center text-xs text-faint">
+            Need help? <Link href="/contact" className="text-neon-soft hover:text-fg">Contact support</Link> with your order number.
+          </p>
+        </aside>
+      </div>
+    </div>
+  );
+}

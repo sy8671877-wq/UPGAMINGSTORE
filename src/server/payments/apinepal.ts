@@ -134,8 +134,8 @@ export async function createApiNepalPayment(
     description: string;
     customer: { first_name?: string; email?: string; mobile?: string };
     metadata: Record<string, string>;
-    successUrl: string;
-    cancelUrl: string;
+    successUrl: string | null;
+    cancelUrl: string | null;
     ipnUrl: string | null;
     siteName: string;
     idempotencyKey: string;
@@ -152,8 +152,8 @@ export async function createApiNepalPayment(
       description: input.description.slice(0, 200),
       customer: input.customer,
       metadata: input.metadata,
-      success_url: input.successUrl,
-      cancel_url: input.cancelUrl,
+      ...(input.successUrl ? { success_url: input.successUrl } : {}),
+      ...(input.cancelUrl ? { cancel_url: input.cancelUrl } : {}),
       ...(input.ipnUrl ? { ipn_url: input.ipnUrl } : {}),
       site_name: input.siteName.slice(0, 60),
       checkout_theme: "dark",

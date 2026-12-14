@@ -247,7 +247,7 @@ How it works: the customer clicks **Pay online** on their order page and pays on
 - re-reads the payment from APINepal's API, **and**
 - confirms the payment belongs to this order and the paid amount equals the order total.
 
-A browser redirect is never trusted. Without a public webhook URL (e.g. on a laptop), payments are still confirmed when the customer returns from checkout or presses **Check again**.
+A browser redirect is never trusted. Without a public webhook URL (e.g. on a laptop), payments are still confirmed when the customer returns from checkout or presses **Check again**. APINepal refuses non-public callback URLs, so on localhost the store sends no return URLs at all: after paying, the customer comes back to the order page themselves and presses **Check again**.
 
 Payments that arrive for an order that is already cancelled or paid, or with the wrong amount, are **not** applied. They appear under **Admin → Payments → Online payments needing attention** for a refund or a manual decision. The manual QR + screenshot method stays available as a fallback.
 

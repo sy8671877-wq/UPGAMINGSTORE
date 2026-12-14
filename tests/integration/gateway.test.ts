@@ -18,6 +18,7 @@ const idem = new Map<string, string>();
 let creates = 0;
 let seq = 0;
 const realFetch = globalThis.fetch;
+let lastCreateBody: Record<string, unknown> = {};
 vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
   if (url.origin !== "https://apinepal.test") return realFetch(input, init);
@@ -27,6 +28,7 @@ vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
   if (init?.method === "POST" && url.pathname === "/v2/payments") {
     const key = new Headers(init.headers).get("idempotency-key") ?? "";
     const body = JSON.parse(String(init.body));
+    lastCreateBody = body;
     let id = idem.get(key);
     if (!id) {
       creates++;
@@ -105,6 +107,27 @@ describe("APINepal online payments (real database, fake gateway)", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.amountPaisa).toBe(48450);
     expect(rows[0]!.mode).toBe("test");
+  });
+
+  it("sends return URLs only when the store has a public address (APINepal rejects localhost)", async () => {
+    const saved = process.env.APP_URL;
+    try {
+      process.env.APP_URL = "http://localhost:3000";
+      await gw.startGatewayPayment((await newOrder()).id);
+      expect(lastCreateBody).not.toHaveProperty("success_url");
+      expect(lastCreateBody).not.toHaveProperty("cancel_url");
+      expect(lastCreateBody).not.toHaveProperty("ipn_url");
+
+      process.env.APP_URL = "https://shop.example.com";
+      const order = await newOrder();
+      await gw.startGatewayPayment(order.id);
+      expect(lastCreateBody.success_url).toBe(`https://shop.example.com/orders/${order.orderNumber}/payment-return`);
+      expect(lastCreateBody.cancel_url).toBe(`https://shop.example.com/orders/${order.orderNumber}`);
+      expect(lastCreateBody.ipn_url).toBe("https://shop.example.com/api/webhooks/apinepal");
+    } finally {
+      if (saved === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = saved;
+    }
   });
 
   it("refuses a gateway payment id that already belongs to another order", async () => {

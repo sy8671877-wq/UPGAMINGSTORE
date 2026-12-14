@@ -33,7 +33,7 @@ import {
 const REUSE_PENDING_MS = 25 * 60 * 1000; // APINepal QR codes are valid for 30 minutes
 const MAX_ATTEMPTS_PER_ORDER = 10;
 
-export type GatewayAvailability = { methodCode: string; methodName: string; mode: "live" | "test" } | null;
+export type GatewayAvailability = { methodCode: string; methodName: string; mode: "live" | "test"; returnsToStore: boolean } | null;
 
 /** The online-payment method, if an admin has activated it AND the server has valid keys. */
 export async function getGatewayAvailability(): Promise<GatewayAvailability> {
@@ -41,14 +41,23 @@ export async function getGatewayAvailability(): Promise<GatewayAvailability> {
   if (!config) return null;
   const method = await db.paymentMethod.findFirst({ where: { provider: APINEPAL_PROVIDER_ID, isActive: true }, orderBy: { sortOrder: "asc" } });
   if (!method) return null;
-  return { methodCode: method.code, methodName: method.name, mode: config.mode };
+  return { methodCode: method.code, methodName: method.name, mode: config.mode, returnsToStore: publicAppUrl(false) !== null };
+}
+
+/**
+ * APINepal rejects callback URLs that are not public (localhost, LAN addresses) with `invalid_url`.
+ * Returns the store's public base URL, or null when running on a laptop/LAN. Webhooks also need https.
+ */
+function publicAppUrl(requireHttps: boolean): string | null {
+  const url = env.appUrl.replace(/\/+$/, "");
+  if (!(requireHttps ? /^https:\/\//.test(url) : /^https?:\/\//.test(url))) return null;
+  if (/^https?:\/\/(localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[|[^/:]+\.local(?:[:/]|$))/i.test(url)) return null;
+  return url;
 }
 
 function publicIpnUrl(): string | null {
-  // APINepal refuses private/loopback webhook URLs. On a laptop we rely on status checks instead.
-  const url = env.appUrl;
-  if (!/^https:\/\//.test(url) || /\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(url)) return null;
-  return `${url}/api/webhooks/apinepal`;
+  const base = publicAppUrl(true);
+  return base ? `${base}/api/webhooks/apinepal` : null;
 }
 
 /** Creates (or reuses) a gateway payment for an order awaiting payment and returns the checkout URL. */
@@ -69,7 +78,10 @@ export async function startGatewayPayment(orderId: string): Promise<{ checkoutUr
   const attempt = order.gatewayPayments.length + 1;
   const identifier = `${order.orderNumber}-${attempt}`;
   const settings = await getSettings();
-  const orderUrl = `${env.appUrl}/orders/${order.orderNumber}`;
+  // On a laptop (localhost) APINepal refuses return URLs, so none are sent: the customer comes back to
+  // the order page themselves and the payment is confirmed by "Check again" (a server-side status check).
+  const publicBase = publicAppUrl(false);
+  const orderUrl = publicBase ? `${publicBase}/orders/${order.orderNumber}` : null;
 
   let payment: ApiNepalPayment;
   try {
@@ -79,14 +91,14 @@ export async function startGatewayPayment(orderId: string): Promise<{ checkoutUr
       description: `Order ${order.orderNumber}`,
       customer: { first_name: order.customerName.slice(0, 60), email: order.customerEmail, mobile: order.customerPhone },
       metadata: { orderNumber: order.orderNumber, attempt: String(attempt) },
-      successUrl: `${orderUrl}/payment-return`,
+      successUrl: orderUrl ? `${orderUrl}/payment-return` : null,
       cancelUrl: orderUrl,
       ipnUrl: publicIpnUrl(),
       siteName: settings.store.storeName,
       idempotencyKey: `${order.id}-${attempt}`,
     });
   } catch (err) {
-    console.error("[apinepal] create payment failed", err);
+    console.error("[apinepal] create payment failed", err instanceof ApiNepalError ? { status: err.status, code: err.code, message: err.message } : err);
     throw new OrderError("Could not start the online payment. Please try again in a moment or pay by QR.");
   }
   if (payment.amountPaisa !== order.totalPaisa || !payment.checkoutUrl) {

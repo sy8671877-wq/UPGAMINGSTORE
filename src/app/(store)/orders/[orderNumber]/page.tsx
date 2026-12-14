@@ -140,6 +140,11 @@ export default async function OrderPage({ params, searchParams }: Props) {
                     <p className="mt-1 font-display text-3xl font-bold neon-text">{formatNpr(order.totalPaisa)}</p>
                     <p className="mt-2 text-sm text-muted">Pay instantly with any bank app (Fonepay QR), eSewa or Khalti. Your payment is confirmed automatically — no screenshot needed.</p>
                     {gateway.mode === "test" && <p className="mt-2 text-xs font-semibold text-warning">TEST MODE — payments are simulated, no real money moves.</p>}
+                    {!gateway.returnsToStore && (
+                      <p className="mt-2 text-xs text-warning">
+                        This store is running on a private address, so the payment page cannot send you back automatically. After paying, come back to this page and press “Check again”.
+                      </p>
+                    )}
                   </div>
                   {lastOnlineFailed && !online && <p className="text-sm text-warning">Your last online payment was not completed. You can try again.</p>}
                   {(online || openOnlinePayment) && <OnlinePaymentWatcher orderNumber={order.orderNumber} autoStart={!!online} />}

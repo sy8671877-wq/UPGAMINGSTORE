@@ -1,10 +1,10 @@
 node_modules/
 .next/
-out/
-build/
-coverage/
+/out/
+/build/
+/coverage/
 src/generated/
-storage/
+/storage/
 test-results/
 playwright-report/
 *.tsbuildinfo

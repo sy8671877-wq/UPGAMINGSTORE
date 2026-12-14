@@ -13,13 +13,14 @@ function arg(name: string) {
 }
 
 async function promptHidden(question: string): Promise<string> {
+  // Print the question ourselves first: some Node/terminal versions never show
+  // the readline prompt once output is muted.
+  process.stdout.write(`${question}\n(typing is hidden — type it and press Enter)\n`);
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-  const out = rl as unknown as { _writeToOutput: (s: string) => void; output: NodeJS.WriteStream };
-  let muted = false;
-  out._writeToOutput = (s: string) => { if (!muted) out.output.write(s); };
+  const out = rl as unknown as { _writeToOutput: (s: string) => void };
+  out._writeToOutput = () => {};
   return new Promise((resolve) => {
-    rl.question(question, (answer) => { rl.close(); process.stdout.write("\n"); resolve(answer); });
-    muted = true;
+    rl.question("", (answer) => { rl.close(); process.stdout.write("\n"); resolve(answer); });
   });
 }
 

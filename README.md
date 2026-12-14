@@ -274,6 +274,26 @@ The integration and e2e tests write data, so run them **against a development da
 
 ## Production deployment
 
+### Quick setup on Ubuntu 24.04 (one command)
+
+On a fresh Ubuntu 24.04 server (2 GB RAM or more) whose domain's A record points at it, run as root:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sy8671877-wq/UPGAMINGSTORE/claude/vigilant-volta-2gzar2/scripts/server-setup.sh -o setup.sh
+```
+
+```bash
+bash setup.sh
+```
+
+It asks for the domain (and, optionally, APINepal live keys in hidden prompts), then installs Node.js 24, PostgreSQL (official repository) and Caddy (automatic Let's Encrypt HTTPS), creates the database with a random password, writes `/srv/upgamingstore/.env` with fresh secrets (mode 600), builds the app, runs it as the `upgamingstore` systemd service on 127.0.0.1:3000, enables the firewall (SSH, 80, 443) and a daily backup to `/var/backups/upgaming` (14 days). Uploads live in `/var/lib/upgaming/storage`.
+
+- **Move data from a development machine:** make `upgaming.dump` (`pg_dump --format=custom --no-owner --no-acl`) and `storage.tar.gz` (`tar -czf storage.tar.gz storage`), copy them to the server, then run `bash /srv/upgamingstore/scripts/server-import.sh upgaming.dump storage.tar.gz`. It backs up and replaces the server database.
+- **Update to the latest code:** `bash /srv/upgamingstore/scripts/server-update.sh` (backs up the database first).
+- **Logs:** `journalctl -u upgamingstore -f`. **Restart:** `systemctl restart upgamingstore`.
+
+### Manual setup
+
 The app is a standard Node.js server. A typical single-server setup:
 
 1. **Server:** Linux VM (e.g. 2 vCPU / 2–4 GB RAM), Node 22, PostgreSQL 16 (on the same machine or managed), nginx or Caddy as reverse proxy with HTTPS (Let's Encrypt).

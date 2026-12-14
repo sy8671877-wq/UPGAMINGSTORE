@@ -72,7 +72,7 @@ export async function PaymentReview({ payment, orderTotal, orderId, canVerify }:
           <dd className="break-all font-mono">{payment.transactionReference ?? "—"}</dd>
           <dt className="text-faint">Payer</dt>
           <dd>{[payment.payerName, payment.payerPhone].filter(Boolean).join(" · ") || "—"}</dd>
-          {payment.verifiedBy && (<><dt className="text-faint">Reviewed by</dt><dd>{payment.verifiedBy.name} · {payment.verifiedAt && formatDateTime(payment.verifiedAt)}</dd></>)}
+          {payment.verifiedBy ? (<><dt className="text-faint">Reviewed by</dt><dd>{payment.verifiedBy.name} · {payment.verifiedAt && formatDateTime(payment.verifiedAt)}</dd></>) : payment.verifiedAt ? (<><dt className="text-faint">Reviewed by</dt><dd>System (automatic) · {formatDateTime(payment.verifiedAt)}</dd></>) : null}
           {payment.rejectionReason && (<><dt className="text-faint">Reason</dt><dd className="text-danger">{payment.rejectionReason}</dd></>)}
           {payment.adminNote && (<><dt className="text-faint">Staff note</dt><dd>{payment.adminNote}</dd></>)}
         </dl>

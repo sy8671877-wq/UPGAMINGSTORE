@@ -163,6 +163,16 @@ async function main() {
     update: {},
   });
 
+  // Automatic online payments via APINepal. Off until an admin activates it AND the server has keys.
+  await prisma.paymentMethod.upsert({
+    where: { code: "apinepal" },
+    create: {
+      code: "apinepal", name: "Pay online (Fonepay QR / eSewa / Khalti)", provider: "apinepal", isManual: false, isActive: false, sortOrder: -1,
+      instructions: "Pay instantly with any bank app, eSewa or Khalti. Confirmed automatically.",
+    },
+    update: {},
+  });
+
   if ((await prisma.banner.count()) === 0) {
     await prisma.banner.create({
       data: {

@@ -54,7 +54,7 @@ export const STATUS_LABELS: Record<OrderStatusValue, string> = {
 };
 
 export const STATUS_DESCRIPTIONS: Record<OrderStatusValue, string> = {
-  PENDING_PAYMENT: "Waiting for you to pay and upload your payment proof.",
+  PENDING_PAYMENT: "Waiting for your payment.",
   PENDING_VERIFICATION: "We received your payment proof. Our team is verifying it.",
   PAID: "Payment confirmed. Your order is in the delivery queue.",
   PROCESSING: "Our team is delivering your top-up now.",

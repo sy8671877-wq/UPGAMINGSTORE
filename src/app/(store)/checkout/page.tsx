@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getCurrentUser } from "@/server/auth/session";
 import { getSettings } from "@/server/settings";
 import { db } from "@/server/db";
+import { getApiNepalConfig } from "@/server/payments/apinepal";
 import { CheckoutForm } from "./checkout-form";
 
 export const metadata: Metadata = { title: "Checkout" };
@@ -11,8 +12,11 @@ export default async function CheckoutPage() {
   const [user, settings, methods] = await Promise.all([
     getCurrentUser(),
     getSettings(),
-    db.paymentMethod.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { code: true, name: true, instructions: true } }),
+    db.paymentMethod.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { code: true, name: true, instructions: true, isManual: true } }),
   ]);
+  // Online payment is offered only when the server has working gateway keys.
+  const gatewayReady = getApiNepalConfig() !== null;
+  const usable = methods.filter((m) => m.isManual || gatewayReady).map(({ code, name, instructions }) => ({ code, name, instructions }));
   return (
     <div className="container-x py-10 sm:py-14">
       <p className="eyebrow mb-2">Almost there</p>
@@ -29,7 +33,7 @@ export default async function CheckoutPage() {
       ) : (
         <CheckoutForm
           user={user ? { name: user.name, email: user.email, phone: user.phone ?? "" } : null}
-          methods={methods}
+          methods={usable}
           orderInstructions={settings.checkout.orderInstructions}
         />
       )}

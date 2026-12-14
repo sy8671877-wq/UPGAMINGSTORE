@@ -6,7 +6,8 @@ test.describe.configure({ mode: "serial" });
 test("admin configures the Fonepay QR", async ({ page }) => {
   await login(page, ADMIN.email, ADMIN.password);
   await page.goto("/admin/payments");
-  const form = page.locator("#methods form").first();
+  // The manual QR method's form (the online-payment panel has no QR upload).
+  const form = page.locator("#methods form").filter({ has: page.locator('input[name="qr"]') }).first();
   await form.locator('input[name="accountName"]').fill("U.P. Gaming Store Pvt. Ltd.");
   await form.locator('input[name="qr"]').setInputFiles(await makePng("qr", { r: 255, g: 255, b: 255 }));
   await form.getByRole("button", { name: "Save" }).click();

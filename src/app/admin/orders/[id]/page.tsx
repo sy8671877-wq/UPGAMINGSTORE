@@ -10,6 +10,7 @@ import { ActionForm } from "@/components/admin/action-form";
 import { PaymentReview } from "@/components/admin/payment-review";
 import { F, Panel, Sel } from "@/components/admin/ui";
 import { addNoteAction, refundAction, updateOrderStatusAction } from "@/app/actions/admin/orders";
+import { recheckGatewayPaymentAction, resolveGatewayReviewAction } from "@/app/actions/admin/payments";
 import { Badge, StatusBadge } from "@/components/ui/misc";
 import { formatNpr, paisaToNprString } from "@/lib/money";
 import { formatDateTime } from "@/lib/utils";
@@ -26,6 +27,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
       items: true,
       user: { select: { id: true, name: true } },
       payments: { orderBy: { createdAt: "desc" }, include: { screenshots: true, verifiedBy: { select: { name: true } } } },
+      gatewayPayments: { orderBy: { createdAt: "desc" } },
       statusHistory: { orderBy: { createdAt: "asc" }, include: { actor: { select: { name: true } } } },
       notes: { orderBy: { createdAt: "desc" }, include: { author: { select: { name: true } } } },
       refunds: { orderBy: { createdAt: "desc" }, include: { processedBy: { select: { name: true } } } },
@@ -82,9 +84,47 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
             </dl>
           </Panel>
 
+          {order.gatewayPayments.length > 0 && (
+            <Panel title="Online payments (APINepal)">
+              <ul className="space-y-3">
+                {order.gatewayPayments.map((g) => (
+                  <li key={g.id} className="rounded-xl border border-line bg-coal-2 p-4 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <Badge tone={g.status === "SUCCEEDED" ? (g.needsReview && !g.reviewedAt ? "warning" : "success") : g.status === "FAILED" ? "danger" : "neutral"}>
+                          {g.status === "SUCCEEDED" ? (g.needsReview ? (g.reviewedAt ? "Paid · reviewed" : "Paid · needs review") : "Paid · confirmed") : g.status === "FAILED" ? "Failed / expired" : "Waiting for payment"}
+                        </Badge>
+                        {g.mode === "test" && <Badge tone="warning">TEST</Badge>}
+                        <span className="font-semibold">{formatNpr(g.amountPaisa)}</span>
+                      </span>
+                      <span className="text-xs text-faint">{formatDateTime(g.createdAt)}</span>
+                    </div>
+                    <p className="mt-2 text-xs text-muted">APINepal ID <span className="font-mono text-fg">{g.providerPaymentId}</span> · ref <span className="font-mono">{g.identifier}</span>{g.paidAt && <> · paid {formatDateTime(g.paidAt)}</>}{g.lastCheckedAt && <> · last checked {formatDateTime(g.lastCheckedAt)}</>}</p>
+                    {g.reviewReason && <p className="mt-2 text-xs text-warning">{g.reviewReason}</p>}
+                    {can(PERMISSIONS.PAYMENTS_VERIFY) && g.status !== "SUCCEEDED" && (
+                      <div className="mt-3">
+                        <ActionForm action={recheckGatewayPaymentAction} submitLabel="Re-check with APINepal" pendingText="Checking…" variant="secondary" inline>
+                          <input type="hidden" name="gatewayPaymentId" value={g.id} />
+                        </ActionForm>
+                      </div>
+                    )}
+                    {can(PERMISSIONS.PAYMENTS_VERIFY) && g.needsReview && !g.reviewedAt && (
+                      <div className="mt-3">
+                        <ActionForm action={resolveGatewayReviewAction} submitLabel="Mark as handled">
+                          <input type="hidden" name="gatewayPaymentId" value={g.id} />
+                          <F label="What did you do?" name="note" required placeholder="e.g. Refunded in APINepal (ref …)" />
+                        </ActionForm>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+
           <Panel title="Payment submissions">
             {order.payments.length === 0 ? (
-              <p className="text-sm text-muted">The customer has not submitted payment proof yet.</p>
+              <p className="text-sm text-muted">No payment recorded yet.</p>
             ) : (
               <div className="space-y-4">
                 {order.payments.map((p) => <PaymentReview key={p.id} payment={p} orderTotal={order.totalPaisa} orderId={order.id} canVerify={can(PERMISSIONS.PAYMENTS_VERIFY)} />)}
@@ -138,7 +178,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
                 {order.notes.map((n) => (
                   <li key={n.id} className={`rounded-lg border p-3 text-sm ${n.visibility === "CUSTOMER" ? "border-info/30 bg-info/5" : "border-line bg-coal-2"}`}>
                     <p className="whitespace-pre-line break-words">{n.body}</p>
-                    <p className="mt-1.5 text-[11px] text-faint">{n.visibility === "CUSTOMER" ? "Customer-visible" : "Internal"} · {n.author.name} · {formatDateTime(n.createdAt)}</p>
+                    <p className="mt-1.5 text-[11px] text-faint">{n.visibility === "CUSTOMER" ? "Customer-visible" : "Internal"} · {n.author?.name ?? "System"} · {formatDateTime(n.createdAt)}</p>
                   </li>
                 ))}
               </ul>

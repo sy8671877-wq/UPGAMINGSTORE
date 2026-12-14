@@ -285,8 +285,9 @@ model Order {
   updatedAt          DateTime    @updatedAt
 
   items          OrderItem[]
-  payments       PaymentRecord[]
-  statusHistory  OrderStatusHistory[]
+  payments        PaymentRecord[]
+  gatewayPayments GatewayPayment[]
+  statusHistory   OrderStatusHistory[]
   notes          OrderNote[]
   refunds        Refund[]
 
@@ -345,8 +346,8 @@ model OrderNote {
   id         String         @id @default(cuid())
   orderId    String
   order      Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  authorId   String
-  author     User           @relation(fields: [authorId], references: [id])
+  authorId   String? // null = written by the system (e.g. automatic payment checks)
+  author     User?          @relation(fields: [authorId], references: [id])
   visibility NoteVisibility
   body       String
   createdAt  DateTime       @default(now())
@@ -561,4 +562,39 @@ model SupportMessage {
   resolvedAt  DateTime?
 
   @@index([status, createdAt])
+}
+
+enum GatewayPaymentStatus {
+  PENDING // created at the gateway, customer has not paid (yet)
+  SUCCEEDED // gateway confirmed the money, verified server-side
+  FAILED // abandoned / expired / rejected at the gateway
+}
+
+/// One online-payment attempt at an automated gateway (e.g. APINepal). The order is only marked
+/// paid after the gateway confirms it server-side AND the amount matches the order total.
+model GatewayPayment {
+  id                String               @id @default(cuid())
+  orderId           String
+  order             Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider          String // e.g. "apinepal"
+  providerPaymentId String               @unique // the gateway's payment id
+  identifier        String // reference we sent to the gateway (order number + attempt)
+  amountPaisa       Int // amount we asked the customer to pay
+  mode              String               @default("live") // "live" or "test" (test = no real money)
+  status            GatewayPaymentStatus @default(PENDING)
+  checkoutUrl       String?
+  needsReview       Boolean              @default(false) // paid, but could not be applied automatically
+  reviewReason      String?
+  reviewedAt        DateTime?
+  reviewedById      String?
+  paymentRecordId   String? // the APPROVED PaymentRecord created on success
+  lastCheckedAt     DateTime?
+  paidAt            DateTime?
+  raw               Json? // last verified gateway payload
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  @@index([orderId])
+  @@index([status])
+  @@index([needsReview])
 }

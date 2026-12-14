@@ -26,7 +26,17 @@ export const manualQrProvider: PaymentProvider = {
   displayName: "Manual QR payment (staff-verified)",
 };
 
-const providers = new Map<string, PaymentProvider>([[manualQrProvider.id, manualQrProvider]]);
+/** APINepal (Fonepay QR / eSewa / Khalti). The flow itself lives in ./gateway.ts. */
+export const apiNepalProvider: PaymentProvider = {
+  id: "apinepal",
+  kind: "gateway",
+  displayName: "APINepal online payment (confirmed automatically)",
+};
+
+const providers = new Map<string, PaymentProvider>([
+  [manualQrProvider.id, manualQrProvider],
+  [apiNepalProvider.id, apiNepalProvider],
+]);
 
 export function registerPaymentProvider(provider: PaymentProvider) {
   providers.set(provider.id, provider);

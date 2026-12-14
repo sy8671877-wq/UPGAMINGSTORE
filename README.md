@@ -117,6 +117,7 @@ All variables are documented in [`.env.example`](./.env.example). Never commit `
 | `STORAGE_DIR` | no (default `./storage`) | Where uploads are stored. Holds **private payment screenshots**: keep it outside any public web root, persistent and backed up. |
 | `TRUST_PROXY` | no (default `false`) | Set to `true` only behind a reverse proxy you control that sets `X-Forwarded-For`. Otherwise attackers could fake their IP and get around rate limits. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | no | Outgoing email. Without `SMTP_HOST`, emails are printed to the server log instead. Port 465 uses implicit TLS; 587 uses STARTTLS. |
+| `APINEPAL_SECRET_KEY`, `APINEPAL_WEBHOOK_SECRET` | no | Automatic online payments via APINepal (see [Online payments](#online-payments-apinepal)). `sk_test_…` keys are refused on a production server unless `APINEPAL_ALLOW_TEST_MODE=true`. |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | no | If both are set, `npm run db:seed` creates a super admin. Remove them afterwards. |
 | `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD` | tests only | Admin account used by the Playwright tests. |
 
@@ -224,13 +225,31 @@ Pending Payment / Pending Verification ──▶ Cancelled (stock and coupon use
 Paid / Processing / Completed ──(refund recorded)──▶ Refunded
 ```
 
-- **An uploaded screenshot never marks an order as paid.** Only a staff member with the payment-verification permission can approve a payment, after ticking "I confirm the money was received". The approval is written to the audit log.
+- **An uploaded screenshot never marks an order as paid.** (Online payments via APINepal are the only automatic path, and only after server-side verification. See [Online payments](#online-payments-apinepal).) Only a staff member with the payment-verification permission can approve a payment, after ticking "I confirm the money was received". The approval is written to the audit log.
 - The payment review screen warns about **duplicate screenshots** (same image hash) and **reused transaction IDs**.
 - Prices, discounts and totals are always **recalculated on the server** from current database prices. Prices sent by the browser are ignored.
 - Each checkout carries an idempotency key, so double-clicks or retries create only one order.
 - Stock is reserved with conditional database updates when the order is placed, so the store can't sell more than it has. Stock is released if the order is cancelled or rejected.
 - Every status change is stored with a timestamp and the staff member who made it. Notes can be **internal** or **visible to the customer**.
 - Unpaid orders can be bulk-cancelled from **Admin → Orders** ("Cancel stale orders").
+
+### Online payments (APINepal)
+
+Optional automatic payments for Fonepay QR, eSewa and Khalti through [APINepal](https://apinepal.com/docs/api).
+
+1. Create an APINepal account. Ideally, connect **your own** Fonepay / eSewa / Khalti merchant accounts in APINepal → Providers, so money settles straight into them.
+2. Put the keys in the server's `.env`: `APINEPAL_SECRET_KEY` (`sk_test_…` first, then `sk_live_…`) and `APINEPAL_WEBHOOK_SECRET` (`whsec_…`). Restart the app.
+3. In APINepal → Developers → Webhooks, register `https://<your-domain>/api/webhooks/apinepal`.
+4. In **Admin → Payments**, check the setup panel and tick **Offer online payment to customers**.
+
+How it works: the customer clicks **Pay online** on their order page and pays on APINepal's secure checkout. The order becomes **Paid automatically** only after the server:
+- verifies the webhook signature (HMAC-SHA256, 5-minute replay window), **and**
+- re-reads the payment from APINepal's API, **and**
+- confirms the payment belongs to this order and the paid amount equals the order total.
+
+A browser redirect is never trusted. Without a public webhook URL (e.g. on a laptop), payments are still confirmed when the customer returns from checkout or presses **Check again**.
+
+Payments that arrive for an order that is already cancelled or paid, or with the wrong amount, are **not** applied. They appear under **Admin → Payments → Online payments needing attention** for a refund or a manual decision. The manual QR + screenshot method stays available as a fallback.
 
 ### Financial reports
 
@@ -386,7 +405,7 @@ Extension points that are already in the code:
 
 | Future feature | Where to plug it in |
 | --- | --- |
-| Fonepay / eSewa / Khalti gateway | Implement the `PaymentProvider` interface in `src/server/payments/provider.ts` and register it. Add a webhook route under `src/app/api/webhooks/<provider>/route.ts` that verifies the gateway's signature, then calls the same `approvePayment` path used by staff, so status history and audit stay consistent. |
+| Fonepay / eSewa / Khalti gateway | **APINepal is already integrated** (`src/server/payments/apinepal.ts`, `gateway.ts`, webhook at `src/app/api/webhooks/apinepal`). For another gateway, follow the same pattern: implement a client, store attempts in `GatewayPayment`, verify server-side, then apply through the same confirmation path. |
 | Supplier / top-up API | Implement `FulfillmentProvider` in `src/server/fulfillment/provider.ts`, then set a product's fulfilment mode to `AUTOMATIC` and its provider code. Packages already have a `supplierProductCode` field. `dispatchFulfillment` runs after payment approval for automatic items only. |
 | SMS / WhatsApp / push notifications | Subscribe to domain events (`order.created`, `order.status_changed`, `payment.submitted`, …) in `src/server/events/index.ts`. |
 | Cloud file storage (S3/R2) | Implement the `Storage` interface in `src/server/storage/index.ts`. |

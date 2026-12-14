@@ -9,6 +9,8 @@ import { db } from "@/server/db";
 import { cancelOrderAction } from "@/app/actions/orders";
 import { OrderTimeline } from "@/components/store/order-timeline";
 import { PaymentForm } from "./payment-form";
+import { OnlinePayButton, OnlinePaymentWatcher } from "./online-payment";
+import { getGatewayAvailability } from "@/server/payments/gateway";
 import { Card, StatusBadge } from "@/components/ui/misc";
 import { ButtonLink } from "@/components/ui/button";
 import { formatNpr } from "@/lib/money";
@@ -16,13 +18,13 @@ import { formatDateTime, mediaUrl } from "@/lib/utils";
 import { STATUS_LABELS, type OrderStatusValue } from "@/domain/order-status";
 import type { FieldValue } from "@/domain/input-fields";
 
-type Props = { params: Promise<{ orderNumber: string }>; searchParams: Promise<{ placed?: string }> };
+type Props = { params: Promise<{ orderNumber: string }>; searchParams: Promise<{ placed?: string; online?: string }> };
 
 export const metadata = { title: "Order", robots: { index: false } };
 
 export default async function OrderPage({ params, searchParams }: Props) {
   const { orderNumber } = await params;
-  const { placed } = await searchParams;
+  const { placed, online } = await searchParams;
   const [order, user] = await Promise.all([getCustomerOrder(orderNumber.toUpperCase()), getCurrentUser()]);
   if (!order) notFound();
   if (!(await canAccessOrder(order, user))) {
@@ -39,13 +41,65 @@ export default async function OrderPage({ params, searchParams }: Props) {
     );
   }
 
-  const [settings, method] = await Promise.all([
+  const methodSelect = { name: true, qrImageKey: true, accountName: true, accountId: true, instructions: true, isManual: true } as const;
+  const [settings, orderMethod, gateway, gatewayPayments] = await Promise.all([
     getSettings(),
-    db.paymentMethod.findUnique({ where: { code: order.paymentMethod }, select: { name: true, qrImageKey: true, accountName: true, accountId: true, instructions: true } }),
+    db.paymentMethod.findUnique({ where: { code: order.paymentMethod }, select: methodSelect }),
+    getGatewayAvailability(),
+    db.gatewayPayment.findMany({ where: { orderId: order.id }, orderBy: { createdAt: "desc" }, take: 5, select: { status: true, createdAt: true } }),
   ]);
+  // The manual QR is always offered as a fallback, even when the order was placed for online payment.
+  const method =
+    orderMethod?.isManual
+      ? orderMethod
+      : await db.paymentMethod.findFirst({ where: { isManual: true, isActive: true }, orderBy: { sortOrder: "asc" }, select: methodSelect });
+  const openOnlinePayment = gatewayPayments.some((g) => g.status === "PENDING" && Date.now() - g.createdAt.getTime() < 60 * 60 * 1000);
+  const lastOnlineFailed = gatewayPayments[0]?.status === "FAILED";
   const status = order.status as OrderStatusValue;
   const lastRejected = order.payments.find((p) => p.status === "REJECTED");
   const qr = mediaUrl(method?.qrImageKey);
+
+  const manualPayment = (
+    <>
+        {lastRejected && (
+          <p className="mt-3 rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
+            Your previous payment proof was not accepted: {lastRejected.rejectionReason}. Please submit a new one.
+          </p>
+        )}
+        <div className="mt-6 grid gap-6 md:grid-cols-[220px_1fr]">
+          <div className="text-center">
+            {qr ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={qr} alt={`${method?.name ?? "Payment"} QR code`} className="mx-auto w-full max-w-[220px] rounded-xl border border-line bg-white p-2" />
+            ) : (
+              <div className="grid aspect-square place-items-center rounded-xl border border-dashed border-line-strong p-4 text-sm text-muted">
+                The payment QR is being updated. Please contact support to pay.
+              </div>
+            )}
+            {method?.accountName && <p className="mt-3 text-sm font-semibold">{method.accountName}</p>}
+            {method?.accountId && <p className="font-mono text-xs text-muted">{method.accountId}</p>}
+          </div>
+          <div className="space-y-4">
+            <div className="rounded-xl border border-line bg-coal-2 p-4">
+              <p className="text-xs uppercase tracking-widest text-faint">Pay exactly</p>
+              <p className="mt-1 font-display text-3xl font-bold neon-text">{formatNpr(order.totalPaisa)}</p>
+              <p className="mt-2 flex items-center gap-1.5 text-xs text-muted"><Copy className="size-3" /> Add <strong className="font-mono text-fg">{order.orderNumber}</strong> in the payment remarks if your app allows.</p>
+            </div>
+            <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted">
+              <li>Open your bank or wallet app and scan the {method?.name ?? "QR"}.</li>
+              <li>Pay the exact amount shown above.</li>
+              <li>Take a screenshot of the successful payment.</li>
+              <li>Upload it below with the transaction ID.</li>
+            </ol>
+            {settings.checkout.paymentInstructions && <p className="text-xs text-faint">{settings.checkout.paymentInstructions}</p>}
+            <p className="flex items-center gap-1.5 text-xs text-warning"><Clock className="size-3.5" /> Please pay within {settings.checkout.paymentWindowHours} hours, or the order may be cancelled.</p>
+          </div>
+        </div>
+        <div className="mt-8 border-t border-line pt-6">
+          <PaymentForm orderNumber={order.orderNumber} />
+        </div>
+    </>
+  );
 
   return (
     <div className="container-x py-10 sm:py-14">
@@ -79,46 +133,35 @@ export default async function OrderPage({ params, searchParams }: Props) {
           {status === "PENDING_PAYMENT" && (
             <Card className="border-neon/40 shadow-glow">
               <h2 className="text-xl font-semibold">Complete your payment</h2>
-              {lastRejected && (
-                <p className="mt-3 rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
-                  Your previous payment proof was not accepted: {lastRejected.rejectionReason}. Please submit a new one.
-                </p>
-              )}
-              <div className="mt-6 grid gap-6 md:grid-cols-[220px_1fr]">
-                <div className="text-center">
-                  {qr ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={qr} alt={`${method?.name ?? "Payment"} QR code`} className="mx-auto w-full max-w-[220px] rounded-xl border border-line bg-white p-2" />
-                  ) : (
-                    <div className="grid aspect-square place-items-center rounded-xl border border-dashed border-line-strong p-4 text-sm text-muted">
-                      The payment QR is being updated. Please contact support to pay.
-                    </div>
-                  )}
-                  {method?.accountName && <p className="mt-3 text-sm font-semibold">{method.accountName}</p>}
-                  {method?.accountId && <p className="font-mono text-xs text-muted">{method.accountId}</p>}
-                </div>
-                <div className="space-y-4">
+              {gateway && (
+                <div className="mt-5 space-y-4">
                   <div className="rounded-xl border border-line bg-coal-2 p-4">
-                    <p className="text-xs uppercase tracking-widest text-faint">Pay exactly</p>
+                    <p className="text-xs uppercase tracking-widest text-faint">Amount to pay</p>
                     <p className="mt-1 font-display text-3xl font-bold neon-text">{formatNpr(order.totalPaisa)}</p>
-                    <p className="mt-2 flex items-center gap-1.5 text-xs text-muted"><Copy className="size-3" /> Add <strong className="font-mono text-fg">{order.orderNumber}</strong> in the payment remarks if your app allows.</p>
+                    <p className="mt-2 text-sm text-muted">Pay instantly with any bank app (Fonepay QR), eSewa or Khalti. Your payment is confirmed automatically — no screenshot needed.</p>
+                    {gateway.mode === "test" && <p className="mt-2 text-xs font-semibold text-warning">TEST MODE — payments are simulated, no real money moves.</p>}
                   </div>
-                  <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted">
-                    <li>Open your bank or wallet app and scan the {method?.name ?? "QR"}.</li>
-                    <li>Pay the exact amount shown above.</li>
-                    <li>Take a screenshot of the successful payment.</li>
-                    <li>Upload it below with the transaction ID.</li>
-                  </ol>
-                  {settings.checkout.paymentInstructions && <p className="text-xs text-faint">{settings.checkout.paymentInstructions}</p>}
-                  <p className="flex items-center gap-1.5 text-xs text-warning"><Clock className="size-3.5" /> Please pay within {settings.checkout.paymentWindowHours} hours, or the order may be cancelled.</p>
+                  {lastOnlineFailed && !online && <p className="text-sm text-warning">Your last online payment was not completed. You can try again.</p>}
+                  {(online || openOnlinePayment) && <OnlinePaymentWatcher orderNumber={order.orderNumber} autoStart={!!online} />}
+                  <OnlinePayButton orderNumber={order.orderNumber} label={`Pay ${formatNpr(order.totalPaisa)} online`} />
                 </div>
-              </div>
-              <div className="mt-8 border-t border-line pt-6">
-                <PaymentForm orderNumber={order.orderNumber} />
-              </div>
+              )}
+              {method && gateway ? (
+                <details className="group mt-6 rounded-xl border border-line">
+                  <summary className="cursor-pointer list-none px-4 py-3 text-sm font-medium text-muted hover:text-fg">
+                    Prefer to scan our QR and upload a screenshot instead? <span className="text-neon-soft group-open:hidden">Show</span>
+                  </summary>
+                  <div className="border-t border-line p-4">
+                    {manualPayment}
+                  </div>
+                </details>
+              ) : method ? (
+                manualPayment
+              ) : !gateway ? (
+                <p className="mt-4 text-sm text-muted">Payment options are being updated. Please contact support to complete your order.</p>
+              ) : null}
             </Card>
           )}
-
           {status === "PENDING_VERIFICATION" && (
             <Card>
               <h2 className="text-lg font-semibold">Payment under review</h2>

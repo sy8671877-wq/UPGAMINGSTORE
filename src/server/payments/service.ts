@@ -28,9 +28,13 @@ export async function submitPaymentProof(args: {
         : "This order is not awaiting payment.",
     );
   }
-  const method = await db.paymentMethod.findUnique({ where: { code: order.paymentMethod } });
+  // Orders placed for online payment may still be paid by the manual QR as a fallback.
+  let method = await db.paymentMethod.findUnique({ where: { code: order.paymentMethod } });
+  if (method && getPaymentProvider(method.provider)?.kind !== "manual") {
+    method = await db.paymentMethod.findFirst({ where: { isManual: true, isActive: true }, orderBy: { sortOrder: "asc" } });
+  }
   const provider = getPaymentProvider(method?.provider ?? "manual_qr");
-  if (!provider || provider.kind !== "manual") throw new OrderError("This payment method does not accept manual proof uploads.");
+  if (!method || !provider || provider.kind !== "manual") throw new OrderError("This payment method does not accept manual proof uploads.");
 
   // Store the screenshot privately before the transaction; clean it up if the transaction fails.
   const image = await storeUploadedImage(args.screenshot, { visibility: "private", folder: "payments", maxWidth: 2000, format: "jpg" });
@@ -39,7 +43,7 @@ export async function submitPaymentProof(args: {
       const payment = await tx.paymentRecord.create({
         data: {
           orderId: order.id,
-          methodCode: order.paymentMethod,
+          methodCode: method.code,
           provider: provider.id,
           amountPaisa: order.totalPaisa,
           transactionReference: args.transactionReference,
@@ -160,7 +164,7 @@ export async function rejectPayment(args: { paymentId: string; actorId: string; 
  * Hands paid items to their fulfilment provider. Every product is MANUAL today, so this records
  * nothing and staff deliver by hand. AUTOMATIC products would be submitted to a supplier here.
  */
-async function dispatchFulfillment(orderId: string) {
+export async function dispatchFulfillment(orderId: string) {
   const order = await db.order.findUniqueOrThrow({
     where: { id: orderId },
     include: { items: { include: { product: true, package: true } } },

@@ -5,6 +5,7 @@ import { paymentProofSchema, trackSchema, zodErrors, type FormState } from "@/li
 import { db } from "@/server/db";
 import { getCurrentUser } from "@/server/auth/session";
 import { canAccessOrder, grantOrderAccess } from "@/server/orders/access";
+import { startGatewayPayment, syncOrderGatewayPayments } from "@/server/payments/gateway";
 import { customerCancelOrder, OrderError } from "@/server/orders/service";
 import { submitPaymentProof } from "@/server/payments/service";
 import { UploadError } from "@/server/storage/images";
@@ -51,6 +52,8 @@ export async function cancelOrderAction(formData: FormData) {
   const order = await db.order.findUnique({ where: { orderNumber }, select: { id: true, userId: true } });
   const user = await getCurrentUser();
   if (!order || !(await canAccessOrder(order, user))) return;
+  // If the customer already paid online, apply that payment instead of cancelling.
+  await syncOrderGatewayPayments(order.id).catch(() => null);
   try {
     await customerCancelOrder(order.id);
   } catch (err) {
@@ -84,4 +87,37 @@ export async function trackOrderAction(_: FormState, formData: FormData): Promis
   }
   await grantOrderAccess(order.id);
   redirect(`/orders/${parsed.data.orderNumber}`);
+}
+
+/** Customer: start (or resume) an online payment via APINepal and go to its secure checkout. */
+export async function startOnlinePaymentAction(_: FormState, formData: FormData): Promise<FormState> {
+  const orderNumber = String(formData.get("orderNumber") ?? "").toUpperCase();
+  const order = await db.order.findUnique({ where: { orderNumber }, select: { id: true, userId: true } });
+  const user = await getCurrentUser();
+  if (!order || !(await canAccessOrder(order, user))) return { ok: false, message: "Order not found." };
+  let checkoutUrl: string;
+  try {
+    await enforceRateLimit(RATE_LIMITS.onlinePaymentStart, order.id);
+    ({ checkoutUrl } = await startGatewayPayment(order.id));
+  } catch (err) {
+    if (err instanceof RateLimitError || err instanceof OrderError) return { ok: false, message: err.message };
+    throw err;
+  }
+  redirect(checkoutUrl);
+}
+
+/** Customer: ask whether an online payment has been confirmed yet (polled while waiting). */
+export async function checkOnlinePaymentAction(orderNumber: string): Promise<{ status: string }> {
+  const order = await db.order.findUnique({ where: { orderNumber: String(orderNumber).toUpperCase() }, select: { id: true, userId: true, status: true } });
+  const user = await getCurrentUser();
+  if (!order || !(await canAccessOrder(order, user))) return { status: "unknown" };
+  if (order.status !== "PENDING_PAYMENT" && order.status !== "PENDING_VERIFICATION") return { status: order.status };
+  try {
+    await enforceRateLimit(RATE_LIMITS.onlinePaymentCheck, order.id);
+  } catch {
+    return { status: "rate_limited" };
+  }
+  const result = await syncOrderGatewayPayments(order.id).catch(() => null);
+  if (result === "paid" || result === "needs_review") revalidatePath(`/orders/${orderNumber}`);
+  return { status: result ?? "none" };
 }

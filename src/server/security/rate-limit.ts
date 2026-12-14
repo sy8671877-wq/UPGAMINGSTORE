@@ -13,6 +13,8 @@ export const RATE_LIMITS = {
   orderLookup: { bucket: "lookup", limit: 20, windowSeconds: 15 * 60 },
   coupon: { bucket: "coupon", limit: 30, windowSeconds: 15 * 60 },
   contact: { bucket: "contact", limit: 5, windowSeconds: 60 * 60 },
+  onlinePaymentStart: { bucket: "gwstart", limit: 12, windowSeconds: 60 * 60 },
+  onlinePaymentCheck: { bucket: "gwcheck", limit: 90, windowSeconds: 15 * 60 },
 } satisfies Record<string, RateLimitRule>;
 
 /**

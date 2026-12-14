@@ -1,6 +1,7 @@
 import "server-only";
 import { db, type Tx } from "../db";
 import { audit } from "../audit";
+import { getApiNepalConfig, APINEPAL_PROVIDER_ID } from "../payments/apinepal";
 import { emit } from "../events";
 import { quoteCart, type CartLineInput, type Quote } from "./quote";
 import { generateOrderNumber } from "@/domain/order-number";
@@ -50,6 +51,7 @@ export async function createOrder(input: CreateOrderInput) {
 
   const method = await db.paymentMethod.findUnique({ where: { code: input.paymentMethod } });
   if (!method || !method.isActive) throw new OrderError("Please choose an available payment method.");
+  if (!method.isManual && !(await isGatewayMethodUsable(method.provider))) throw new OrderError("Online payment is not available right now. Please choose another payment method.");
 
   try {
     const order = await db.$transaction(
@@ -349,4 +351,10 @@ export async function recordRefund(args: {
     return { order, full };
   });
   emit({ type: "order.refunded", orderId: result.order.id, orderNumber: result.order.orderNumber, amountPaisa: args.amountPaisa });
+}
+
+/** A non-manual method can only be chosen when the server actually has working gateway keys. */
+async function isGatewayMethodUsable(provider: string) {
+  if (provider === APINEPAL_PROVIDER_ID) return getApiNepalConfig() !== null;
+  return false;
 }

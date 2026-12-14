@@ -6,6 +6,8 @@ import { audit } from "@/server/audit";
 import { storeUploadedImage } from "@/server/storage/images";
 import { storage } from "@/server/storage";
 import { getPaymentProvider } from "@/server/payments/provider";
+import { resolveGatewayReview, syncGatewayPayment } from "@/server/payments/gateway";
+import { ApiNepalError } from "@/server/payments/apinepal";
 import { slugify } from "@/lib/utils";
 import type { FormState } from "@/lib/validation";
 
@@ -39,5 +41,40 @@ export async function savePaymentMethodAction(_: FormState, fd: FormData) {
       await audit({ actorId: user.id, action: "payment_method.create", entityType: "PaymentMethod", entityId: created.id, summary: `Created payment method ${data.name}` });
     }
     return "Payment method saved.";
+  });
+}
+
+/** Staff: ask APINepal again for the status of an online payment (e.g. customer says they paid). */
+export async function recheckGatewayPaymentAction(_: FormState, fd: FormData) {
+  return adminAction(PERMISSIONS.PAYMENTS_VERIFY, async () => {
+    const id = str(fd, "gatewayPaymentId");
+    if (!id) throw new AdminError("Missing payment.");
+    let result: Awaited<ReturnType<typeof syncGatewayPayment>>;
+    try {
+      result = await syncGatewayPayment(id);
+    } catch (err) {
+      if (err instanceof ApiNepalError) throw new AdminError(`APINepal: ${err.message}`);
+      throw err;
+    }
+    const messages: Record<typeof result, string> = {
+      paid: "Payment confirmed — the order is now Paid.",
+      pending: "APINepal still shows this payment as pending (not paid yet).",
+      failed: "APINepal reports this payment as failed or expired.",
+      already_processed: "This payment was already processed.",
+      needs_review: "Payment received but flagged for review — see the order notes.",
+    };
+    return messages[result];
+  });
+}
+
+/** Staff: mark a flagged online payment as handled after refunding or applying it manually. */
+export async function resolveGatewayReviewAction(_: FormState, fd: FormData) {
+  return adminAction(PERMISSIONS.PAYMENTS_VERIFY, async (user) => {
+    const id = str(fd, "gatewayPaymentId");
+    const note = str(fd, "note");
+    if (!id) throw new AdminError("Missing payment.");
+    if (note.length < 3) throw new AdminError("Describe what you did (e.g. refunded via APINepal, ref …).");
+    await resolveGatewayReview({ gatewayPaymentId: id, actorId: user.id, note: note.slice(0, 500) });
+    return "Marked as handled.";
   });
 }

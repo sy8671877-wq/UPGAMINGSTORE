@@ -1,4 +1,5 @@
 "use server";
+import { syncOrderGatewayPayments } from "@/server/payments/gateway";
 import { z } from "zod";
 import { adminAction, AdminError, bool, optStr, str } from "@/server/admin-action";
 import { PERMISSIONS } from "@/server/auth/permissions";
@@ -66,13 +67,18 @@ export async function refundAction(_: FormState, fd: FormData) {
 export async function cancelStaleOrdersAction(_: FormState, fd: FormData) {
   return adminAction(PERMISSIONS.ORDERS_MANAGE, async (user) => {
     const hours = Math.max(1, Math.min(720, Number(str(fd, "hours")) || 24));
-    const stale = await db.order.findMany({ where: { status: "PENDING_PAYMENT", createdAt: { lt: new Date(Date.now() - hours * 3600_000) } }, select: { id: true } });
+    const stale = await db.order.findMany({ where: { status: "PENDING_PAYMENT", createdAt: { lt: new Date(Date.now() - hours * 3600_000) } }, select: { id: true, gatewayPayments: { where: { status: "PENDING" }, select: { id: true } } } });
     for (const o of stale) {
+      // Never cancel an order whose online payment actually went through.
+      if (o.gatewayPayments.length > 0) {
+        const r = await syncOrderGatewayPayments(o.id).catch(() => null);
+        if (r === "paid" || r === "needs_review") continue;
+      }
       await db.$transaction((tx) =>
         transitionOrder(tx, { orderId: o.id, from: "PENDING_PAYMENT", to: "CANCELLED", actorId: user.id, note: `Cancelled: not paid within ${hours} hours`, extra: { cancelledAt: new Date() } }),
       ).catch(() => {});
     }
     await audit({ actorId: user.id, action: "order.cancel_stale", entityType: "Order", summary: `Cancelled ${stale.length} unpaid orders older than ${hours}h` });
-    return `Cancelled ${stale.length} unpaid order(s).`;
+    return `Checked ${stale.length} unpaid order(s) older than ${hours}h; unpaid ones were cancelled.`;
   });
 }

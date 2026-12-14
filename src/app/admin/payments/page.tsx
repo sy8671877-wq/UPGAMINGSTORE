@@ -6,7 +6,9 @@ import { db } from "@/server/db";
 import { PaymentReview } from "@/components/admin/payment-review";
 import { ActionForm } from "@/components/admin/action-form";
 import { Check, F, PageHeader, Panel, Table } from "@/components/admin/ui";
-import { savePaymentMethodAction } from "@/app/actions/admin/payments";
+import { recheckGatewayPaymentAction, resolveGatewayReviewAction, savePaymentMethodAction } from "@/app/actions/admin/payments";
+import { describeApiNepalSetup } from "@/server/payments/apinepal";
+import { env } from "@/server/env";
 import { Badge, EmptyState } from "@/components/ui/misc";
 import { formatNpr } from "@/lib/money";
 import { formatDateTime, mediaUrl } from "@/lib/utils";
@@ -16,7 +18,7 @@ export const metadata = { title: "Payment verification" };
 export default async function PaymentsPage() {
   const user = await requireAdminPage(PERMISSIONS.PAYMENTS_VERIFY);
   const canSettings = hasPermission(user.permissions, PERMISSIONS.SETTINGS_MANAGE);
-  const [queue, recent, methods] = await Promise.all([
+  const [queue, recent, methods, flagged, online] = await Promise.all([
     db.paymentRecord.findMany({
       where: { status: "SUBMITTED", order: { status: "PENDING_VERIFICATION" } },
       orderBy: { createdAt: "asc" },
@@ -24,11 +26,33 @@ export default async function PaymentsPage() {
     }),
     db.paymentRecord.findMany({ where: { status: { not: "SUBMITTED" } }, orderBy: { updatedAt: "desc" }, take: 30, include: { order: { select: { id: true, orderNumber: true } }, verifiedBy: { select: { name: true } } } }),
     db.paymentMethod.findMany({ orderBy: { sortOrder: "asc" } }),
+    db.gatewayPayment.findMany({ where: { needsReview: true, reviewedAt: null }, orderBy: { createdAt: "asc" }, include: { order: { select: { id: true, orderNumber: true, customerName: true, status: true } } } }),
+    db.gatewayPayment.findMany({ orderBy: { createdAt: "desc" }, take: 20, include: { order: { select: { id: true, orderNumber: true } } } }),
   ]);
+  const setup = describeApiNepalSetup();
+  const webhookUrl = `${env.appUrl}/api/webhooks/apinepal`;
 
   return (
     <div>
-      <PageHeader title="Payment verification" description="Check each payment in your Fonepay merchant / bank app before approving. Nothing is approved automatically." />
+      <PageHeader title="Payment verification" description="Manual QR payments: check each one in your Fonepay merchant / bank app before approving — screenshots are never approved automatically. Online payments through APINepal are confirmed automatically after the site verifies them with APINepal." />
+
+      {flagged.length > 0 && (
+        <section className="mb-10">
+          <h2 className="mb-3 text-lg font-semibold text-warning">Online payments needing attention <span className="text-faint">({flagged.length})</span></h2>
+          <div className="space-y-4">
+            {flagged.map((g) => (
+              <Panel key={g.id} className="border-warning/40" title={<span className="flex flex-wrap items-center gap-2"><Link href={`/admin/orders/${g.order.id}`} className="font-mono text-neon-soft hover:underline">{g.order.orderNumber}</Link><span className="text-sm font-normal text-muted">{g.order.customerName} · {formatNpr(g.amountPaisa)} · {g.mode === "test" ? "TEST" : "LIVE"}</span></span>}>
+                <p className="mb-3 text-sm text-warning">{g.reviewReason}</p>
+                <p className="mb-3 text-xs text-muted">The customer&apos;s money was received by APINepal (payment <span className="font-mono">{g.providerPaymentId}</span>) but the order was not updated automatically. Refund it from your APINepal dashboard, or apply it to the order by hand, then mark it handled.</p>
+                <ActionForm action={resolveGatewayReviewAction} submitLabel="Mark as handled">
+                  <input type="hidden" name="gatewayPaymentId" value={g.id} />
+                  <F label="What did you do?" name="note" required placeholder="e.g. Refunded in APINepal (ref …) / Re-opened order and delivered" />
+                </ActionForm>
+              </Panel>
+            ))}
+          </div>
+        </section>
+      )}
 
       <h2 className="mb-3 text-lg font-semibold">Queue <span className="text-faint">({queue.length})</span></h2>
       {queue.length === 0 ? (
@@ -62,12 +86,63 @@ export default async function PaymentsPage() {
         </tbody>
       </Table>
 
+      <h2 className="mb-3 mt-10 text-lg font-semibold">Recent online payments (APINepal)</h2>
+      <Table>
+        <thead><tr><th>Order</th><th>Amount</th><th>APINepal ID</th><th>Status</th><th>Mode</th><th>Created</th><th></th></tr></thead>
+        <tbody>
+          {online.map((g) => (
+            <tr key={g.id}>
+              <td><Link href={`/admin/orders/${g.order.id}`} className="font-mono text-xs text-neon-soft">{g.order.orderNumber}</Link></td>
+              <td>{formatNpr(g.amountPaisa)}</td>
+              <td className="font-mono text-xs">{g.providerPaymentId}</td>
+              <td><Badge tone={g.status === "SUCCEEDED" ? (g.needsReview && !g.reviewedAt ? "warning" : "success") : g.status === "FAILED" ? "danger" : "neutral"}>{g.status === "SUCCEEDED" && g.needsReview ? (g.reviewedAt ? "Reviewed" : "Needs review") : g.status.toLowerCase()}</Badge></td>
+              <td className="text-xs">{g.mode === "test" ? <span className="text-warning">TEST</span> : "Live"}</td>
+              <td className="text-xs text-faint">{formatDateTime(g.createdAt)}</td>
+              <td>
+                {g.status !== "SUCCEEDED" && (
+                  <ActionForm action={recheckGatewayPaymentAction} submitLabel="Re-check" pendingText="Checking…" variant="secondary" inline>
+                    <input type="hidden" name="gatewayPaymentId" value={g.id} />
+                  </ActionForm>
+                )}
+              </td>
+            </tr>
+          ))}
+          {online.length === 0 && <tr><td colSpan={7} className="py-8 text-center text-muted">No online payments yet.</td></tr>}
+        </tbody>
+      </Table>
+
       {canSettings && (
         <section id="methods" className="mt-10">
           <h2 className="mb-1 text-lg font-semibold">Payment methods &amp; QR codes</h2>
           <p className="mb-4 text-sm text-muted">Upload your Fonepay merchant QR here. Customers see it after placing an order. These are manual methods: staff verify every payment.</p>
           <div className="grid gap-6 lg:grid-cols-2">
-            {methods.map((m) => (
+            {methods.filter((m) => m.provider === "apinepal").map((m) => (
+              <Panel key={m.id} className="lg:col-span-2" title={<span className="flex flex-wrap items-center gap-2">{m.name} <Badge tone={m.isActive && setup.configured ? "success" : "neutral"}>{m.isActive ? (setup.configured ? "Active" : "Active — keys missing") : "Disabled"}</Badge>{setup.mode === "test" && <Badge tone="warning">TEST MODE</Badge>}</span>}>
+                <div className="grid gap-6 lg:grid-cols-2">
+                  <div className="space-y-3 text-sm">
+                    <p className="text-muted">Automatic online payments via <strong className="text-fg">APINepal</strong> (Fonepay QR, eSewa, Khalti). Customers pay on APINepal&apos;s secure page and the order becomes Paid automatically once the site has verified the payment and amount with APINepal.</p>
+                    <ul className="space-y-1.5">
+                      <li>{setup.configured ? "✅" : "❌"} Secret key {setup.configured ? `configured (${setup.mode} mode)` : "not configured"}</li>
+                      <li>{setup.webhookSecretSet ? "✅" : "⚠️"} Webhook secret {setup.webhookSecretSet ? "configured" : "not set — payments are still confirmed when customers return or press “Check again”, but instant notifications need it"}</li>
+                    </ul>
+                    {setup.problems.map((p) => <p key={p} className="rounded-lg border border-danger/30 bg-danger/10 p-2 text-xs text-danger">{p}</p>)}
+                    <div className="rounded-lg border border-line bg-coal-2 p-3 text-xs">
+                      <p className="text-muted">Webhook (IPN) URL to paste in APINepal → Developers → Webhooks:</p>
+                      <p className="mt-1 break-all font-mono text-fg">{webhookUrl}</p>
+                      {!webhookUrl.startsWith("https://") && <p className="mt-1 text-warning">Webhooks need your live https:// domain (set APP_URL). On this computer, payments are confirmed by status checks instead.</p>}
+                    </div>
+                    <p className="text-xs text-faint">Keys are read from the server&apos;s .env file (APINEPAL_SECRET_KEY, APINEPAL_WEBHOOK_SECRET) and are never stored in the database or shown here.</p>
+                  </div>
+                  <ActionForm action={savePaymentMethodAction}>
+                    <input type="hidden" name="id" value={m.id} />
+                    <F label="Display name" name="name" defaultValue={m.name} required />
+                    <F label="Text shown at checkout" name="instructions" type="textarea" rows={2} defaultValue={m.instructions} />
+                    <div className="flex items-center gap-6"><Check name="isActive" label="Offer online payment to customers" defaultChecked={m.isActive} /><F label="Sort" name="sortOrder" type="number" defaultValue={m.sortOrder} className="w-24" /></div>
+                  </ActionForm>
+                </div>
+              </Panel>
+            ))}
+            {methods.filter((m) => m.provider !== "apinepal").map((m) => (
               <Panel key={m.id} title={<span className="flex items-center gap-2">{m.name} <Badge tone={m.isActive ? "success" : "neutral"}>{m.isActive ? "Active" : "Disabled"}</Badge></span>}>
                 <div className="grid gap-4 sm:grid-cols-[140px_1fr]">
                   <div>

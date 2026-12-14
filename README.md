@@ -149,7 +149,7 @@ No payment credentials are stored in environment variables or code. The Fonepay 
 
    The seed is safe to run again; it upserts. **Sample prices, costs and products are placeholders.** Review or delete them in the admin before going live.
 
-The Prisma client is generated into `src/generated/prisma` (git-ignored). `npm run build` regenerates it automatically; after a fresh install you can also run `npm run db:generate`.
+The Prisma client is generated into `src/generated/prisma` (git-ignored). It is generated automatically by `npm install`, `npm run build`, `db:seed` and `admin:create`; you can also run `npm run db:generate` yourself. The `allowScripts` list in `package.json` lets newer npm versions run the install scripts this project needs (Prisma, esbuild, sharp, argon2).
 
 ---
 

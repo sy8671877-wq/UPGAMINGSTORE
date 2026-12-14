@@ -12,12 +12,13 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "db:seed": "tsx prisma/seed.ts",
+    "db:seed": "prisma generate && tsx prisma/seed.ts",
     "db:studio": "prisma studio",
-    "admin:create": "tsx scripts/create-admin.ts",
+    "admin:create": "prisma generate && tsx scripts/create-admin.ts",
     "test": "vitest run",
     "test:e2e": "playwright test --trace off",
-    "test:integration": "vitest run -c vitest.integration.config.mts"
+    "test:integration": "vitest run -c vitest.integration.config.mts",
+    "postinstall": "prisma generate"
   },
   "engines": {
     "node": ">=20.9"
@@ -54,5 +55,13 @@
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "@prisma/engines": true,
+    "prisma": true,
+    "esbuild": true,
+    "fsevents": true,
+    "sharp": true,
+    "@node-rs/argon2": true
   }
 }

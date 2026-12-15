@@ -51,6 +51,7 @@ vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
   if (init?.method === "POST" && url.pathname === "/api/v1/nickname") {
     const body = JSON.parse(String(init.body));
     const id = body.player_id ?? body.user_id;
+    if (id === "99999999") throw new TypeError("fetch failed"); // the lookup service is unreachable
     return Response.json(id === "11111111" ? { ok: true, player_name: "EverestKing" } : { ok: false, player_name: null, error: "Invalid player ID.", code: "INVALID_PLAYER_ID" });
   }
   return Response.json({ error: { code: "INTERNAL_ERROR", message: "unexpected" } }, { status: 500 });
@@ -64,6 +65,7 @@ const { createOrder, OrderError, transitionOrder } = await import("@/server/orde
 const { dispatchFulfillment } = await import("@/server/payments/service");
 const ad = await import("@/server/fulfillment/auto-delivery");
 const { checkPlayerNameAction } = await import("@/app/actions/name-check");
+const { assertPlayersExist } = await import("@/server/fulfillment/player-check");
 
 const tag = Date.now();
 const ids = { ffPkg: "", mlPkg: "", noCodePkg: "", manualPkg: "", products: [] as string[] };
@@ -346,8 +348,19 @@ describe("Botuwa automatic delivery (real database, fake Botuwa)", () => {
     it("shows the in-game name for a valid ID and a friendly message otherwise", async () => {
       const slug = (await db.product.findFirstOrThrow({ where: { id: { in: ids.products }, nameCheck: { not: null } } })).slug;
       expect(await checkPlayerNameAction(slug, { player_id: "11111111" })).toEqual({ ok: true, playerName: "EverestKing" });
-      expect(await checkPlayerNameAction(slug, { player_id: "13131313" })).toMatchObject({ ok: false, message: expect.stringMatching(/No player found/) });
+      expect(await checkPlayerNameAction(slug, { player_id: "13131313" })).toMatchObject({ ok: false, wrongId: true, message: expect.stringMatching(/No player found/) });
       expect(await checkPlayerNameAction(slug, { player_id: "abc" })).toMatchObject({ ok: false });
+    });
+
+    it("refuses an order for a player ID that does not exist, but not when the check can't run", async () => {
+      expect(await assertPlayersExist([{ packageId: ids.ffPkg, fields: { player_id: "11111111" } }])).toEqual({ ok: true });
+      expect(await assertPlayersExist([{ packageId: ids.ffPkg, fields: { player_id: "13131314" } }])).toMatchObject({ ok: false, message: expect.stringMatching(/No player found/) });
+      expect(await assertPlayersExist([{ packageId: ids.ffPkg, fields: { player_id: "12ab" } }])).toMatchObject({ ok: false });
+      // Lookup unreachable: we can't say the ID is wrong, so the order may go ahead (and the page says to double-check).
+      expect(await assertPlayersExist([{ packageId: ids.ffPkg, fields: { player_id: "99999999" } }])).toEqual({ ok: true });
+      expect(await checkPlayerNameAction((await db.product.findFirstOrThrow({ where: { id: { in: ids.products }, nameCheck: { not: null } } })).slug, { player_id: "99999999" })).not.toHaveProperty("wrongId", true);
+      // Products without a name check are never blocked.
+      expect(await assertPlayersExist([{ packageId: ids.mlPkg, fields: { player_id: "13131314", zone_id: "1" } }, { packageId: ids.manualPkg, fields: {} }])).toEqual({ ok: true });
     });
 
     it("is not available for products without a name check", async () => {

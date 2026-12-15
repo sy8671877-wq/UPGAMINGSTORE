@@ -8,7 +8,6 @@ test("wallet: add money (staff verify) → pay an order from the wallet → refu
   await page.fill("#email", email);
   await page.fill("#phone", "9807654321");
   await page.fill("#password", "SecurePass123");
-  await page.fill("#confirmPassword", "SecurePass123");
   await page.getByRole("button", { name: "Create account" }).click();
   await page.waitForURL("**/account");
 
@@ -47,7 +46,7 @@ test("wallet: add money (staff verify) → pay an order from the wallet → refu
   await page.getByRole("radio", { name: /115 Diamonds/ }).click();
   await page.fill("#f-player_id", "555666777");
   // Buy now opens the confirm popup: account details, no contact form.
-  await page.getByRole("button", { name: "Buy now" }).click();
+  await page.getByTestId("buy-now").click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Confirm your order" })).toBeVisible();
   await expect(dialog.getByText("555666777")).toBeVisible();

@@ -23,7 +23,6 @@ test("registered customer: order → pay → admin verifies → delivered", asyn
   await page.fill("#email", email);
   await page.fill("#phone", "9801234567");
   await page.fill("#password", "SecurePass123");
-  await page.fill("#confirmPassword", "SecurePass123");
   await page.getByRole("button", { name: "Create account" }).click();
   await page.waitForURL("**/account");
 
@@ -196,7 +195,6 @@ test("security: access control on admin, orders and payment screenshots", async 
   await cust.fill("#email", custEmail);
   await cust.fill("#phone", "9800000002");
   await cust.fill("#password", "SecurePass123");
-  await cust.fill("#confirmPassword", "SecurePass123");
   await cust.getByRole("button", { name: "Create account" }).click();
   await cust.waitForURL("**/account");
   await cust.goto("/admin/orders");
@@ -240,6 +238,6 @@ test("admin creates a product with packages and custom fields; customer validati
   await expect(page.getByText("NPR 999").first()).toBeVisible();
   await expect(page.getByText("850")).toHaveCount(0); // purchase cost never shown to customers
   await page.fill("#f-riot_id", "NoTagHere");
-  await page.getByRole("button", { name: "Buy now" }).click();
+  await page.getByTestId("buy-now").click();
   await expect(page.getByText("Use the format Name#TAG")).toBeVisible();
 });

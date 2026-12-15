@@ -45,6 +45,14 @@ createServer(async (req, res) => {
     const claims = { iss: "https://accounts.google.com", aud: c.clientId, sub: "g-e2e-1", email: GOOGLE_EMAIL, email_verified: true, name: "Sita Gamer", nonce: c.nonce, iat: now, exp: now + 600 };
     return json(res, 200, { id_token: `${b64url({ alg: "none" })}.${b64url(claims)}.sig`, access_token: "x" });
   }
+  // ── Botuwa player-name lookup: only 987654321 and 555666777 are real players ──
+  if (url.pathname === "/botuwa/api/v1/nickname" && req.method === "POST") {
+    if (req.headers.authorization !== "Bearer mk_test_e2e_gateway") return json(res, 401, { error: { code: "INVALID_API_KEY", message: "bad key" } });
+    const b = JSON.parse(await body(req));
+    const names = { "987654321": "Sita Gamer", "555666777": "Wallet Hero" };
+    const id = b.player_id ?? b.user_id;
+    return json(res, 200, names[id] ? { ok: true, player_name: names[id] } : { ok: false, player_name: null, error: "Invalid player ID.", code: "INVALID_PLAYER_ID" });
+  }
   // ── APINepal ──
   if (url.pathname === "/__test/pay-latest" && req.method === "POST") {
     const last = [...payments.values()].reverse().find((p) => p.status === "pending");

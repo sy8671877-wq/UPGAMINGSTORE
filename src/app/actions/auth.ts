@@ -34,7 +34,8 @@ export async function loginAction(_: FormState, formData: FormData): Promise<For
 export async function registerAction(_: FormState, formData: FormData): Promise<FormState> {
   const parsed = registerSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { ok: false, errors: zodErrors(parsed.error) };
-  if (formData.get("confirmPassword") !== parsed.data.password) return { ok: false, errors: { confirmPassword: "Passwords do not match." } };
+  // The register form shows the password instead of asking for it twice; older pages may still send a copy.
+  if (formData.has("confirmPassword") && formData.get("confirmPassword") !== parsed.data.password) return { ok: false, errors: { confirmPassword: "Passwords do not match." } };
   try {
     await enforceRateLimit(RATE_LIMITS.register);
     await registerCustomer(parsed.data);

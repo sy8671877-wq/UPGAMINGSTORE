@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
-// Google sign-in and the Buy-now QR popup, against local stand-ins for Google and APINepal
+// Google sign-in, the Buy-now QR popup and the wrong-player-ID block, against local stand-ins for
+// Google, APINepal and Botuwa's name lookup
 // (tests/e2e-gateway/mock-services.mjs). Stop the normal dev server first: this starts its own.
 //   npx playwright test -c playwright.gateway.config.ts --trace off
 const PORT = 3100;
@@ -27,6 +28,8 @@ export default defineConfig({
         GOOGLE_CLIENT_SECRET: "e2e-secret",
         GOOGLE_AUTH_URL: `${MOCK}/google/authorize`,
         GOOGLE_TOKEN_URL: `${MOCK}/google/token`,
+        BOTUWA_API_KEY: "mk_test_e2e_gateway",
+        BOTUWA_BASE_URL: `${MOCK}/botuwa/api/v1`,
       },
     },
   ],

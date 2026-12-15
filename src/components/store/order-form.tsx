@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Check, Loader2, Minus, Plus, RotateCw, ShoppingCart, UserCheck, UserX, Zap } from "lucide-react";
+import { AlertTriangle, Check, Info, Loader2, Minus, Plus, RotateCw, ShoppingCart, UserCheck, UserX, Zap } from "lucide-react";
 import { checkPlayerNameAction, type NameCheckResult } from "@/app/actions/name-check";
 import { formatNpr } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -24,12 +24,26 @@ function playerKeys(values: Record<string, string>) {
   return { playerId, zoneId };
 }
 
+const UNAVAILABLE: NameCheckResult = { ok: false, message: "We couldn't check the name right now. Please double-check your ID." };
+
+function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h2 className="mb-3 flex items-center gap-3 text-base font-semibold sm:mb-4 sm:text-lg">
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-neon text-sm font-bold text-white">{n}</span> {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
 export function OrderForm({
   product,
   packages,
   fields,
   nameCheck = false,
   nameCheckNeedsZone = false,
+  instructions = [],
   buy,
 }: {
   product: { name: string; slug: string };
@@ -37,6 +51,8 @@ export function OrderForm({
   fields: FieldDef[];
   nameCheck?: boolean;
   nameCheckNeedsZone?: boolean;
+  /** Short tips shown under "Enter your ID" (product instructions, store-wide order instructions). */
+  instructions?: string[];
   /** Present on the product page: "Buy now" opens the confirm-and-pay popup for signed-in customers. */
   buy?: { signedIn: boolean; methods: BuyMethodOption[]; walletPaisa: number; delivery: string };
 }) {
@@ -57,18 +73,23 @@ export function OrderForm({
   const { playerId, zoneId } = playerKeys(values);
   const ready = /^\d{5,15}$/.test(playerId) && (!nameCheckNeedsZone || /^\d{1,6}$/.test(zoneId));
   const lookupKey = ready ? `${playerId}|${zoneId}` : "";
-  async function runCheck(force = false) {
-    if (!lookupKey) return;
+  async function runCheck(force = false): Promise<NameCheckResult | null> {
+    if (!lookupKey) return null;
     latest.current = lookupKey;
     const cached = cache.current.get(lookupKey);
-    if (cached && !force) return setNameResult(cached);
+    if (cached && !force) {
+      setNameResult(cached);
+      return cached;
+    }
     setChecking(true);
-    const res = await checkPlayerNameAction(product.slug, values).catch(() => ({ ok: false as const, message: "Name check is unavailable right now. You can still order." }));
-    if (res.ok || !/unavailable|Too many/i.test(res.message)) cache.current.set(lookupKey, res);
+    const res = await checkPlayerNameAction(product.slug, values).catch(() => UNAVAILABLE);
+    // Remember only real answers (a name, or "no such player"); retry the rest next time.
+    if (res.ok || res.wrongId) cache.current.set(lookupKey, res);
     if (latest.current === lookupKey) {
       setNameResult(res);
       setChecking(false);
     }
+    return res;
   }
   useEffect(() => {
     if (!nameCheck || !lookupKey) return;
@@ -78,8 +99,24 @@ export function OrderForm({
   }, [nameCheck, lookupKey]);
   const pkg = packages.find((p) => p.id === packageId);
   const maxQty = pkg ? Math.min(pkg.maxPerOrder, pkg.stock ?? Infinity) : 1;
+  const idField = fields.find((f) => ["player_id", "user_id", "uid"].includes(f.key)) ?? fields[0];
+  const wrongId = nameCheck && !!lookupKey && !checking && !!nameResult && !nameResult.ok && !!nameResult.wrongId;
+  const missing = fields.find((f) => f.isRequired && !values[f.key]?.trim());
+  const total = pkg ? pkg.pricePaisa * quantity : 0;
 
-  function submit(goToCheckout: boolean) {
+  function focusField(key: string) {
+    const el = document.getElementById(`f-${key}`);
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    el?.focus({ preventScroll: true });
+  }
+
+  function blockWrongId() {
+    const key = idField?.key ?? "";
+    setErrors({ [key]: "No player found with this ID. Please check it and try again." });
+    focusField(key);
+  }
+
+  async function submit(goToCheckout: boolean) {
     if (!pkg) {
       setErrors({ _package: "Choose a package." });
       return;
@@ -87,8 +124,13 @@ export function OrderForm({
     const res = validateFieldValues(fields, values);
     if (!res.ok) {
       setErrors(res.errors);
-      document.getElementById(`f-${Object.keys(res.errors)[0]}`)?.focus();
+      focusField(Object.keys(res.errors)[0]!);
       return;
+    }
+    // A wrong player ID can never be bought: check it first if the name lookup hasn't answered yet.
+    if (nameCheck && lookupKey) {
+      const check = checking || !nameResult ? await runCheck() : nameResult;
+      if (check && !check.ok && check.wrongId) return blockWrongId();
     }
     setErrors({});
     const clean = Object.fromEntries(res.values.map((v) => [v.key, v.value]));
@@ -112,12 +154,22 @@ export function OrderForm({
 
   if (!packages.length) return <p className="surface p-6 text-muted">No packages are available right now. Please check back soon.</p>;
 
+  // The main button says what to do next, so nobody has to guess why nothing happens.
+  const buyLabel = !pkg
+    ? "Choose a package"
+    : missing
+      ? `Enter ${missing.label}`
+      : checking
+        ? "Checking ID…"
+        : wrongId
+          ? `Fix ${idField?.label ?? "your ID"}`
+          : buy && !buy.signedIn
+            ? "Sign in to buy"
+            : "Buy now";
+
   return (
-    <form className="space-y-8" onSubmit={(e) => { e.preventDefault(); submit(true); }} noValidate>
-      <section>
-        <h2 className="mb-4 flex items-center gap-3 text-lg font-semibold">
-          <span className="grid size-7 place-items-center rounded-lg bg-neon/15 text-sm text-neon-soft">1</span> Select package
-        </h2>
+    <form className="space-y-7 sm:space-y-8" onSubmit={(e) => { e.preventDefault(); void submit(true); }} noValidate>
+      <Step n={1} title="Choose a package">
         <div role="radiogroup" aria-label="Package" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
           {packages.map((p) => {
             const out = p.stock === 0;
@@ -129,7 +181,7 @@ export function OrderForm({
                 aria-checked={active}
                 key={p.id}
                 disabled={out}
-                onClick={() => { setPackageId(p.id); setQuantity(1); }}
+                onClick={() => { setPackageId(p.id); setQuantity(1); setErrors({}); }}
                 className={cn(
                   "relative rounded-xl border p-3.5 text-left transition",
                   active ? "border-neon bg-neon/10 shadow-glow-sm" : "border-line bg-coal-2 hover:border-line-strong",
@@ -150,18 +202,35 @@ export function OrderForm({
           })}
         </div>
         {errors._package && <p className="mt-2 text-xs text-danger">{errors._package}</p>}
-      </section>
+        {pkg && maxQty > 1 && (
+          <div className="mt-3 flex items-center justify-between rounded-xl border border-line bg-coal-2 px-3 py-2 text-sm">
+            <span className="text-muted">How many?</span>
+            <div className="flex items-center" aria-label="Quantity">
+              <button type="button" className="grid size-9 place-items-center text-muted hover:text-fg disabled:opacity-30" onClick={() => setQuantity((q) => Math.max(1, q - 1))} disabled={quantity <= 1} aria-label="Decrease quantity">
+                <Minus className="size-4" />
+              </button>
+              <span className="w-8 text-center font-semibold" aria-live="polite">{quantity}</span>
+              <button type="button" className="grid size-9 place-items-center text-muted hover:text-fg disabled:opacity-30" onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))} disabled={quantity >= maxQty} aria-label="Increase quantity">
+                <Plus className="size-4" />
+              </button>
+            </div>
+          </div>
+        )}
+      </Step>
 
       {fields.length > 0 && (
-        <section>
-          <h2 className="mb-4 flex items-center gap-3 text-lg font-semibold">
-            <span className="grid size-7 place-items-center rounded-lg bg-neon/15 text-sm text-neon-soft">2</span> Enter account details
-          </h2>
+        <Step n={2} title={fields.length === 1 || (nameCheckNeedsZone && fields.length === 2) ? `Enter your ${nameCheckNeedsZone ? "User ID and Zone ID" : fields[0]!.label}` : "Enter your account details"}>
+          {instructions.length > 0 && (
+            <div className="mb-4 flex gap-2.5 rounded-xl border border-info/25 bg-info/5 p-3 text-xs text-muted sm:text-sm">
+              <Info className="mt-0.5 size-4 shrink-0 text-info" />
+              <div className="space-y-1">{instructions.map((t) => <p key={t}>{t}</p>)}</div>
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             {fields.map((f) => (
               <Field key={f.key} label={f.label} htmlFor={`f-${f.key}`} required={f.isRequired} error={errors[f.key]} hint={f.helpText}>
                 {f.type === "SELECT" ? (
-                  <Select id={`f-${f.key}`} value={values[f.key] ?? ""} onChange={(e) => { setValues({ ...values, [f.key]: e.target.value }); setNameResult(null); latest.current = ""; setChecking(false); }} aria-invalid={!!errors[f.key]}>
+                  <Select id={`f-${f.key}`} value={values[f.key] ?? ""} onChange={(e) => { setValues({ ...values, [f.key]: e.target.value }); setNameResult(null); setErrors({}); latest.current = ""; setChecking(false); }} aria-invalid={!!errors[f.key]}>
                     <option value="">Select…</option>
                     {f.options.map((o) => <option key={o}>{o}</option>)}
                   </Select>
@@ -174,8 +243,8 @@ export function OrderForm({
                     placeholder={f.placeholder ?? undefined}
                     maxLength={f.maxLength ?? 200}
                     value={values[f.key] ?? ""}
-                    onChange={(e) => { setValues({ ...values, [f.key]: e.target.value }); setNameResult(null); }}
-                    aria-invalid={!!errors[f.key]}
+                    onChange={(e) => { setValues({ ...values, [f.key]: e.target.value }); setNameResult(null); setErrors({}); }}
+                    aria-invalid={!!errors[f.key] || (wrongId && f.key === idField?.key)}
                   />
                 )}
               </Field>
@@ -187,70 +256,74 @@ export function OrderForm({
               data-testid="name-check"
               className={cn(
                 "mt-4 flex items-center gap-3 rounded-xl border p-3 text-sm",
-                checking ? "border-line bg-coal-2" : nameResult?.ok ? "border-success/40 bg-success/10" : nameResult ? "border-warning/40 bg-warning/10" : "border-dashed border-line bg-coal-2",
+                checking ? "border-line bg-coal-2" : nameResult?.ok && lookupKey ? "border-success/40 bg-success/10" : wrongId ? "border-danger/40 bg-danger/10" : nameResult && lookupKey ? "border-warning/40 bg-warning/10" : "border-dashed border-line bg-coal-2",
               )}
             >
-              <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", nameResult?.ok && !checking ? "bg-success/20 text-success" : nameResult && !checking ? "bg-warning/20 text-warning" : "bg-coal-3 text-muted")}>
-                {checking ? <Loader2 className="size-4 animate-spin" /> : nameResult?.ok ? <UserCheck className="size-4" /> : nameResult ? <UserX className="size-4" /> : <UserCheck className="size-4" />}
+              <span
+                className={cn(
+                  "grid size-9 shrink-0 place-items-center rounded-full",
+                  checking || !lookupKey || !nameResult ? "bg-coal-3 text-muted" : nameResult.ok ? "bg-success/20 text-success" : wrongId ? "bg-danger/20 text-danger" : "bg-warning/20 text-warning",
+                )}
+              >
+                {checking ? <Loader2 className="size-4 animate-spin" /> : nameResult?.ok && lookupKey ? <UserCheck className="size-4" /> : wrongId ? <UserX className="size-4" /> : nameResult && lookupKey ? <AlertTriangle className="size-4" /> : <UserCheck className="size-4" />}
               </span>
               <p className="min-w-0 flex-1">
                 {checking ? (
                   <span className="text-muted">Checking player name…</span>
                 ) : nameResult?.ok && lookupKey ? (
                   <>
-                    <span className="block text-xs text-muted">In-game name</span>
+                    <span className="block text-xs text-muted">In-game name: is this you?</span>
                     <strong className="break-words text-base text-success">{nameResult.playerName}</strong>
+                  </>
+                ) : wrongId ? (
+                  <>
+                    <strong className="block text-danger">Wrong ID</strong>
+                    <span className="text-danger/90">No player has this ID. Check it in your game profile and type it again.</span>
                   </>
                 ) : nameResult && !nameResult.ok && lookupKey ? (
                   <span className="text-warning">{nameResult.message}</span>
                 ) : (
-                  <span className="text-muted">Enter your {nameCheckNeedsZone ? "User ID and Zone ID" : "Player ID"} and we&apos;ll show your in-game name, so you can be sure it&apos;s the right account.</span>
+                  <span className="text-muted">Type your {nameCheckNeedsZone ? "User ID and Zone ID" : (idField?.label ?? "Player ID")}. We&apos;ll show your in-game name so you know it&apos;s the right account.</span>
                 )}
               </p>
-              {lookupKey && !checking && nameResult && (
+              {lookupKey && !checking && nameResult && !nameResult.ok && !wrongId && (
                 <Button type="button" variant="ghost" size="sm" onClick={() => void runCheck(true)} aria-label="Check player name again">
                   <RotateCw className="size-4" />
                 </Button>
               )}
             </div>
           )}
-        </section>
+        </Step>
       )}
 
-      <section className="surface sticky bottom-3 z-10 flex flex-col gap-4 p-4 sm:static sm:flex-row sm:items-center sm:justify-between sm:p-5">
-        <div className="flex items-center gap-4">
-          <div className="flex items-center rounded-xl border border-line bg-coal-2" aria-label="Quantity">
-            <button type="button" className="grid size-10 place-items-center text-muted hover:text-fg disabled:opacity-30" onClick={() => setQuantity((q) => Math.max(1, q - 1))} disabled={quantity <= 1} aria-label="Decrease quantity">
-              <Minus className="size-4" />
-            </button>
-            <span className="w-8 text-center font-semibold" aria-live="polite">{quantity}</span>
-            <button type="button" className="grid size-10 place-items-center text-muted hover:text-fg disabled:opacity-30" onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))} disabled={quantity >= maxQty} aria-label="Increase quantity">
-              <Plus className="size-4" />
-            </button>
+      {/* Phones: a bar fixed to the bottom of the screen, always in reach. Wider screens: an ordinary row. */}
+      <div className="h-24 sm:hidden" aria-hidden />
+      <section className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-coal/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:static sm:z-auto sm:rounded-[var(--radius-card)] sm:border sm:bg-coal-2 sm:p-5">
+        <div className="mx-auto flex max-w-xl items-center gap-3 sm:max-w-none sm:justify-between">
+          <div className="min-w-0 flex-1 sm:flex-none">
+            <span className="block truncate text-xs text-faint">{pkg ? `${pkg.name}${quantity > 1 ? ` × ${quantity}` : ""}` : "Total"}</span>
+            <span className="font-display text-xl font-bold">{pkg ? formatNpr(total) : "—"}</span>
           </div>
-          <div>
-            <span className="block text-xs text-faint">Total</span>
-            <span className="font-display text-xl font-bold">{pkg ? formatNpr(pkg.pricePaisa * quantity) : "—"}</span>
+          <div className="flex shrink-0 gap-2">
+            <Button type="button" variant="secondary" onClick={() => void submit(false)} disabled={!pkg || checking} aria-label={added ? "Added" : "Add to cart"} className="px-3 sm:px-4">
+              {added ? <Check className="size-4" /> : <ShoppingCart className="size-4" />}
+              <span className="hidden sm:inline">{added ? "Added" : "Add to cart"}</span>
+            </Button>
+            <Button type="submit" variant={wrongId ? "danger" : "primary"} disabled={!pkg || checking} className="min-w-36" data-testid="buy-now">
+              {checking ? <Loader2 className="size-4 animate-spin" /> : wrongId ? <UserX className="size-4" /> : <Zap className="size-4" />} {buyLabel}
+            </Button>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex">
-          <Button type="button" variant="secondary" onClick={() => submit(false)} disabled={!pkg}>
-            {added ? <><Check className="size-4" /> Added</> : <><ShoppingCart className="size-4" /> Add to cart</>}
-          </Button>
-          <Button type="submit" disabled={!pkg}>
-            <Zap className="size-4" /> Buy now
-          </Button>
-        </div>
+        {buy && !buy.signedIn && <p className="mt-2 text-center text-[11px] text-faint sm:text-right">Sign in with Google or email. Your contact details come from your account.</p>}
       </section>
       <p className="sr-only" aria-live="polite">{added ? "Added to cart" : ""}</p>
-      {buy && !buy.signedIn && <p className="-mt-4 text-center text-xs text-faint sm:text-right">Sign in (Google or email) to buy. Your details come from your account.</p>}
       {confirm && pkg && buy && (
         <BuyDialog
           onClose={() => setConfirm(null)}
           item={{ packageId: pkg.id, quantity, fields: confirm.fields }}
           packageName={pkg.name}
           quantity={quantity}
-          totalPaisa={pkg.pricePaisa * quantity}
+          totalPaisa={total}
           details={fields.filter((f) => confirm.fields[f.key]).map((f) => ({ label: f.label, value: confirm.fields[f.key]! }))}
           playerName={nameResult?.ok && lookupKey ? nameResult.playerName : null}
           nameCheck={nameCheck}

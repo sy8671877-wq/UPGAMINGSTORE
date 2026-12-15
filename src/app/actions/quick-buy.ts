@@ -9,6 +9,7 @@ import { createOrder, OrderError } from "@/server/orders/service";
 import { startGatewayPayment, syncOrderGatewayPayments } from "@/server/payments/gateway";
 import type { BankApp } from "@/server/payments/apinepal";
 import { payOrderFromWallet } from "@/server/wallet/service";
+import { assertPlayersExist } from "@/server/fulfillment/player-check";
 import { enforceRateLimit, RateLimitError, RATE_LIMITS } from "@/server/security/rate-limit";
 
 const input = z.object({
@@ -18,7 +19,7 @@ const input = z.object({
 });
 
 export type QuickBuyResult =
-  | { ok: false; message: string; needLogin?: boolean }
+  | { ok: false; message: string; needLogin?: boolean; wrongId?: boolean }
   /** paid: go and watch delivery; order: finish paying on the order page (manual QR, or a fallback) */
   | { ok: true; orderNumber: string; next: "paid" | "order"; message?: string }
   | { ok: true; orderNumber: string; next: "qr"; qrPng: string | null; bankApps: BankApp[]; checkoutUrl: string };
@@ -37,6 +38,9 @@ export async function quickBuyAction(raw: unknown): Promise<QuickBuyResult> {
   let order;
   try {
     await enforceRateLimit(RATE_LIMITS.quickBuy);
+    // Never take money for a player ID the game says does not exist.
+    const players = await assertPlayersExist([parsed.data.item]);
+    if (!players.ok) return { ok: false, message: players.message, wrongId: true };
     ({ order } = await createOrder({
       idempotencyKey: parsed.data.idempotencyKey,
       userId: user.id,

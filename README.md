@@ -246,6 +246,10 @@ Customers can sign in or register with Google. Only Google-verified emails are a
 
 If `APP_URL` changes (a new domain or tunnel link), update the redirect URI in Google too.
 
+### Wrong player IDs are blocked
+
+For games with a player-name check (Admin → product → Name check, needs `BOTUWA_API_KEY`), the product page looks the ID up as it is typed. If the game says no player has that ID, the page shows "Wrong ID", the buy button turns into "Fix Player ID", and the server refuses the order too (Buy now, cart checkout and the popup), so no one can pay for a wrong ID. If the lookup service can't answer, the order is allowed and the customer is asked to double-check. Games without a name check only get the format check (5–15 digits).
+
 ### Buying from a product page
 
 "Buy now" needs a signed-in customer and opens a confirm popup: player details, package, delivery, total and the payment method. Contact details come from the account. With the wallet the order is paid at once; with online payment the Fonepay QR and bank-app buttons appear in the popup (eSewa/Khalti through APINepal's checkout), and once APINepal confirms the payment the popup shows "Processing" and opens the order. The manual QR method opens the order page for the screenshot upload as before. "Add to cart" and `/checkout` still allow guests while **Admin → Settings → Allow guest checkout** is ticked.

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Clock, Info, ShieldCheck, Wallet } from "lucide-react";
+import { Clock, ShieldCheck, Wallet } from "lucide-react";
 import { getProductBySlug } from "@/server/catalog/queries";
 import { getSettings } from "@/server/settings";
 import { ProductArt } from "@/components/store/product-art";
@@ -41,7 +41,8 @@ export default async function ProductPage({ params }: { params: Params }) {
         <span className="text-muted">{product.name}</span>
       </nav>
       <div className="grid gap-8 lg:grid-cols-[380px_1fr] lg:gap-12">
-        <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
+        {/* Phones get a compact header below; the big art and details sit beside the form on wide screens. */}
+        <aside className="hidden space-y-5 lg:sticky lg:top-24 lg:block lg:self-start">
           <div className="overflow-hidden rounded-[var(--radius-card)] border border-line shadow-glow">
             <div className="aspect-square">
               <ProductArt name={product.name} imageKey={product.imageKey} accent={product.accentColor} size="lg" />
@@ -59,22 +60,29 @@ export default async function ProductPage({ params }: { params: Params }) {
         </aside>
 
         <div>
-          <p className="eyebrow">{product.category.name}</p>
-          <h1 className="mt-2 text-3xl font-bold sm:text-4xl">{product.name}</h1>
-          {product.shortDescription && <p className="mt-3 text-muted">{product.shortDescription}</p>}
-
-          {(product.instructions || settings.checkout.orderInstructions) && (
-            <div className="mt-6 flex gap-3 rounded-xl border border-info/25 bg-info/5 p-4 text-sm">
-              <Info className="mt-0.5 size-4 shrink-0 text-info" />
-              <div className="space-y-1 text-muted">
-                {product.instructions && <p className="text-fg/90">{product.instructions}</p>}
-                {settings.checkout.orderInstructions && <p>{settings.checkout.orderInstructions}</p>}
-              </div>
+          <div className="flex items-center gap-4">
+            <div className="size-16 shrink-0 overflow-hidden rounded-2xl border border-line lg:hidden">
+              <ProductArt name={product.name} imageKey={product.imageKey} accent={product.accentColor} size="sm" />
             </div>
-          )}
+            <div className="min-w-0">
+              <p className="eyebrow">{product.category.name}</p>
+              <h1 className="mt-1 text-2xl font-bold sm:text-4xl">{product.name}</h1>
+            </div>
+          </div>
+          {product.shortDescription && <p className="mt-3 hidden text-muted sm:block">{product.shortDescription}</p>}
+          <ul className="mt-4 flex flex-wrap gap-2 text-xs text-muted lg:hidden">
+            <li className="flex items-center gap-1.5 rounded-full border border-line bg-coal-2 px-3 py-1.5">
+              <Clock className="size-3.5 text-neon-soft" />{buy.delivery}
+            </li>
+            <li className="flex items-center gap-1.5 rounded-full border border-line bg-coal-2 px-3 py-1.5">
+              <ShieldCheck className="size-3.5 text-neon-soft" />No password needed
+            </li>
+          </ul>
 
-          <div className="mt-8">
-            <OrderForm product={{ name: product.name, slug: product.slug }} packages={product.packages} fields={product.inputFields} nameCheck={!!parseNameCheck(product.nameCheck) && !!getBotuwaConfig()} nameCheckNeedsZone={parseNameCheck(product.nameCheck)?.key === "mlbb"} buy={buy} />
+          <div className="mt-6 sm:mt-8">
+            <OrderForm
+              instructions={[product.instructions, settings.checkout.orderInstructions].filter((t): t is string => !!t)} product={{ name: product.name, slug: product.slug }} packages={product.packages} fields={product.inputFields} nameCheck={!!parseNameCheck(product.nameCheck) && !!getBotuwaConfig()} nameCheckNeedsZone={parseNameCheck(product.nameCheck)?.key === "mlbb"} buy={buy}
+            />
           </div>
 
           {product.description && (

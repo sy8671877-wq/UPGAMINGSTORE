@@ -3,6 +3,7 @@ import { z } from "zod";
 import { cartLineSchema, checkoutSchema, emailSchema, zodErrors } from "@/lib/validation";
 import { publicQuote, quoteCart, type PublicQuote } from "@/server/orders/quote";
 import { createOrder, OrderError } from "@/server/orders/service";
+import { assertPlayersExist } from "@/server/fulfillment/player-check";
 import { payOrderFromWallet } from "@/server/wallet/service";
 import { WALLET_METHOD_CODE } from "@/domain/wallet";
 import { grantOrderAccess } from "@/server/orders/access";
@@ -46,6 +47,9 @@ export async function placeOrderAction(input: unknown): Promise<PlaceOrderResult
   if (!user && !settings.checkout.guestCheckout) return { ok: false, message: "Please sign in to place an order." };
   try {
     await enforceRateLimit(RATE_LIMITS.checkout);
+    // Never take money for a player ID the game says does not exist.
+    const players = await assertPlayersExist(parsed.data.items);
+    if (!players.ok) return { ok: false, message: players.message };
     const { order } = await createOrder({
       idempotencyKey: parsed.data.idempotencyKey,
       userId: user?.id ?? null,

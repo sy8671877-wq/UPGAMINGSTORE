@@ -55,7 +55,11 @@ for _ in $(seq 1 60); do
   kill -0 $TUNNEL_PID 2>/dev/null || break
   sleep 1
 done
-[ -n "$URL" ] || { tail -20 "$LOG"; die "The tunnel did not give a link. Check the internet connection and try again."; }
+if [ -z "$URL" ]; then
+  tail -20 "$LOG"
+  grep -q "status 429" "$LOG" && die "Cloudflare is limiting new links for a while (too many tries). Wait 10–15 minutes, then run this again."
+  die "The tunnel did not give a link. Check the internet connection and try again."
+fi
 
 # A new link can take a little while to work. Check it from here before handing it out.
 say "Waiting for the new link to work (up to 2 minutes)…"

@@ -5,6 +5,7 @@ import { getProductBySlug } from "@/server/catalog/queries";
 import { getSettings } from "@/server/settings";
 import { ProductArt } from "@/components/store/product-art";
 import { OrderForm } from "@/components/store/order-form";
+import { getBotuwaConfig, parseNameCheck } from "@/server/fulfillment/botuwa";
 import { RichText } from "@/components/ui/misc";
 
 type Params = Promise<{ slug: string }>;
@@ -58,7 +59,7 @@ export default async function ProductPage({ params }: { params: Params }) {
           )}
 
           <div className="mt-8">
-            <OrderForm product={{ name: product.name, slug: product.slug }} packages={product.packages} fields={product.inputFields} />
+            <OrderForm product={{ name: product.name, slug: product.slug }} packages={product.packages} fields={product.inputFields} nameCheck={!!parseNameCheck(product.nameCheck) && !!getBotuwaConfig()} />
           </div>
 
           {product.description && (

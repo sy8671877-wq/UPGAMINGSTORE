@@ -1,7 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { Check, Minus, Plus, ShoppingCart, Zap } from "lucide-react";
+import { useState, useTransition } from "react";
+import { Check, Minus, Plus, ShoppingCart, UserCheck, Zap } from "lucide-react";
+import { checkPlayerNameAction, type NameCheckResult } from "@/app/actions/name-check";
 import { formatNpr } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { validateFieldValues, type InputFieldDef } from "@/domain/input-fields";
@@ -12,7 +13,7 @@ import { cart } from "./cart-store";
 type Pkg = { id: string; name: string; description: string | null; pricePaisa: number; compareAtPaisa: number | null; stock: number | null; maxPerOrder: number };
 type FieldDef = InputFieldDef & { id: string; placeholder: string | null; helpText: string | null };
 
-export function OrderForm({ product, packages, fields }: { product: { name: string; slug: string }; packages: Pkg[]; fields: FieldDef[] }) {
+export function OrderForm({ product, packages, fields, nameCheck = false }: { product: { name: string; slug: string }; packages: Pkg[]; fields: FieldDef[]; nameCheck?: boolean }) {
   const router = useRouter();
   const firstAvailable = packages.find((p) => p.stock !== 0);
   const [packageId, setPackageId] = useState(firstAvailable?.id ?? "");
@@ -20,6 +21,8 @@ export function OrderForm({ product, packages, fields }: { product: { name: stri
   const [values, setValues] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [added, setAdded] = useState(false);
+  const [nameResult, setNameResult] = useState<NameCheckResult | null>(null);
+  const [checking, startCheck] = useTransition();
   const pkg = packages.find((p) => p.id === packageId);
   const maxQty = pkg ? Math.min(pkg.maxPerOrder, pkg.stock ?? Infinity) : 1;
 
@@ -95,7 +98,7 @@ export function OrderForm({ product, packages, fields }: { product: { name: stri
             {fields.map((f) => (
               <Field key={f.key} label={f.label} htmlFor={`f-${f.key}`} required={f.isRequired} error={errors[f.key]} hint={f.helpText}>
                 {f.type === "SELECT" ? (
-                  <Select id={`f-${f.key}`} value={values[f.key] ?? ""} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} aria-invalid={!!errors[f.key]}>
+                  <Select id={`f-${f.key}`} value={values[f.key] ?? ""} onChange={(e) => { setValues({ ...values, [f.key]: e.target.value }); setNameResult(null); }} aria-invalid={!!errors[f.key]}>
                     <option value="">Select…</option>
                     {f.options.map((o) => <option key={o}>{o}</option>)}
                   </Select>
@@ -108,13 +111,30 @@ export function OrderForm({ product, packages, fields }: { product: { name: stri
                     placeholder={f.placeholder ?? undefined}
                     maxLength={f.maxLength ?? 200}
                     value={values[f.key] ?? ""}
-                    onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
+                    onChange={(e) => { setValues({ ...values, [f.key]: e.target.value }); setNameResult(null); }}
                     aria-invalid={!!errors[f.key]}
                   />
                 )}
               </Field>
             ))}
           </div>
+          {nameCheck && (
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={checking}
+                onClick={() => startCheck(async () => setNameResult(await checkPlayerNameAction(product.slug, values)))}
+              >
+                <UserCheck className="size-4" /> {checking ? "Checking…" : "Check player name"}
+              </Button>
+              <p className="text-sm" aria-live="polite">
+                {nameResult?.ok && <span className="text-success">✓ In-game name: <strong>{nameResult.playerName}</strong></span>}
+                {nameResult && !nameResult.ok && <span className="text-warning">{nameResult.message}</span>}
+              </p>
+            </div>
+          )}
         </section>
       )}
 

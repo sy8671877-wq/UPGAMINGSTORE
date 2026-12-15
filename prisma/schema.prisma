@@ -133,6 +133,8 @@ model Product {
   sortOrder           Int             @default(0)
   fulfillmentMode     FulfillmentMode @default(MANUAL)
   fulfillmentProvider String          @default("manual")
+  // Player-name check shown on the product page: "botuwa:game:free-fire", "botuwa:product:mlbb" or null
+  nameCheck           String?
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
 
@@ -287,6 +289,7 @@ model Order {
   items          OrderItem[]
   payments        PaymentRecord[]
   gatewayPayments GatewayPayment[]
+  supplierOrders  SupplierOrder[]
   statusHistory   OrderStatusHistory[]
   notes          OrderNote[]
   refunds        Refund[]
@@ -316,6 +319,8 @@ model OrderItem {
   fieldValues   Json // { player_id: "123", server_id: "45" } with labels: [{key,label,value}]
   fulfillmentMode FulfillmentMode @default(MANUAL)
   createdAt     DateTime       @default(now())
+
+  supplierOrders SupplierOrder[]
 
   @@index([orderId])
   @@index([productId])
@@ -597,4 +602,50 @@ model GatewayPayment {
   @@index([orderId])
   @@index([status])
   @@index([needsReview])
+}
+
+enum SupplierOrderStatus {
+  SUBMITTING // row saved, request not confirmed yet: re-sent with the SAME idempotency key
+  QUEUED
+  PROCESSING
+  ON_HOLD // supplier/automation waits for a person (2FA, approval, unclear result)
+  SUCCESS
+  FAILED // not delivered (failed / insufficient_balance / cancelled / refused)
+}
+
+/** One automatic top-up placed with a supplier automation service (e.g. Botuwa) for ONE unit of an order item. */
+model SupplierOrder {
+  id              String              @id @default(cuid())
+  orderId         String
+  order           Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderItemId     String
+  orderItem       OrderItem           @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  provider        String // "botuwa"
+  unitIndex       Int // 1..quantity
+  attempt         Int                 @default(1)
+  externalRef     String              @unique // our reference = idempotency key; never reused for another purchase
+  providerOrderId String?             @unique
+  providerNumber  String?
+  productCode     String
+  playerId        String
+  zoneId          String?
+  status          SupplierOrderStatus @default(SUBMITTING)
+  providerStatus  String?
+  holdReason      String?
+  errorCode       String?
+  errorMessage    String?
+  playerName      String?
+  transactionNo   String?
+  feeText         String? // supplier fee as reported, e.g. "2.00" NPR
+  costText        String? // e.g. "20.00 UP"
+  superseded      Boolean             @default(false) // a newer attempt replaced this failed one
+  lastCheckedAt   DateTime?
+  completedAt     DateTime?
+  raw             Json?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@unique([orderItemId, unitIndex, attempt])
+  @@index([orderId])
+  @@index([status])
 }

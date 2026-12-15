@@ -8,6 +8,7 @@ import { OrderError, transitionOrder } from "../orders/service";
 import { getFulfillmentProvider } from "../fulfillment/provider";
 import { getPaymentProvider } from "./provider";
 import type { FieldValue } from "@/domain/input-fields";
+import { isAutoDeliveryItem, startAutoDelivery } from "../fulfillment/auto-delivery";
 
 /**
  * Customer submits proof of a manual (QR) payment. This NEVER marks the order paid:
@@ -165,12 +166,19 @@ export async function rejectPayment(args: { paymentId: string; actorId: string; 
  * nothing and staff deliver by hand. AUTOMATIC products would be submitted to a supplier here.
  */
 export async function dispatchFulfillment(orderId: string) {
+  // Botuwa auto top-ups (tracked per unit, see fulfillment/auto-delivery.ts).
+  try {
+    await startAutoDelivery(orderId);
+  } catch (err) {
+    console.error("[fulfillment] automatic delivery failed to start", err);
+  }
+  // Other registered providers (none yet besides manual).
   const order = await db.order.findUniqueOrThrow({
     where: { id: orderId },
     include: { items: { include: { product: true, package: true } } },
   });
   for (const item of order.items) {
-    if (item.fulfillmentMode !== "AUTOMATIC") continue;
+    if (item.fulfillmentMode !== "AUTOMATIC" || isAutoDeliveryItem(item)) continue;
     const provider = getFulfillmentProvider(item.product.fulfillmentProvider);
     try {
       const result = await provider.fulfill({

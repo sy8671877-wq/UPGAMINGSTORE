@@ -15,6 +15,7 @@ export const RATE_LIMITS = {
   contact: { bucket: "contact", limit: 5, windowSeconds: 60 * 60 },
   onlinePaymentStart: { bucket: "gwstart", limit: 12, windowSeconds: 60 * 60 },
   onlinePaymentCheck: { bucket: "gwcheck", limit: 90, windowSeconds: 15 * 60 },
+  nameCheck: { bucket: "namecheck", limit: 30, windowSeconds: 15 * 60 },
 } satisfies Record<string, RateLimitRule>;
 
 /**

@@ -1,5 +1,5 @@
 import "server-only";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { verifyTimestampedSignature } from "../security/webhook-signature";
 
 /**
  * APINepal v2 client (https://apinepal.com/docs/api).
@@ -173,22 +173,5 @@ export async function retrieveApiNepalPayment(config: ApiNepalConfig, id: string
  * v1 = HMAC-SHA256(webhookSecret, t + "." + rawBody). Rejects anything older than 5 minutes.
  */
 export function verifyApiNepalSignature(rawBody: string, header: string | null, secret: string, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
-  if (!header || !secret) return false;
-  const parts = new Map<string, string[]>();
-  for (const piece of header.split(",")) {
-    const i = piece.indexOf("=");
-    if (i <= 0) continue;
-    const k = piece.slice(0, i).trim();
-    parts.set(k, [...(parts.get(k) ?? []), piece.slice(i + 1).trim()]);
-  }
-  const t = parts.get("t")?.[0];
-  const sigs = parts.get("v1") ?? [];
-  if (!t || !/^\d{1,12}$/.test(t) || sigs.length === 0) return false;
-  if (Math.abs(nowSeconds - Number(t)) > 300) return false;
-  const expected = Buffer.from(createHmac("sha256", secret).update(`${t}.`).update(rawBody, "utf8").digest("hex"));
-  // During a secret rotation APINepal may send more than one v1 signature.
-  return sigs.some((sig) => {
-    const given = Buffer.from(sig);
-    return given.length === expected.length && timingSafeEqual(given, expected);
-  });
+  return verifyTimestampedSignature(rawBody, header, secret, nowSeconds);
 }

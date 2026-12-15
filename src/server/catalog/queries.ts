@@ -93,6 +93,7 @@ export async function getProductBySlug(slug: string) {
       accentColor: true,
       instructions: true,
       deliveryTimeText: true,
+      nameCheck: true,
       category: { select: { name: true, slug: true } },
       packages: { where: { isActive: true }, select: publicPackageSelect, orderBy: [{ sortOrder: "asc" }, { pricePaisa: "asc" }] },
       inputFields: { orderBy: { sortOrder: "asc" } },

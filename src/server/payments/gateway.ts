@@ -308,3 +308,31 @@ export async function resolveGatewayReview(args: { gatewayPaymentId: string; act
     await audit({ actorId: args.actorId, action: "payment.gateway_review_resolved", entityType: "Order", entityId: gp.orderId, summary: `${gp.order.orderNumber}: marked online payment ${gp.providerPaymentId} as handled — ${args.note}` }, tx);
   });
 }
+
+/**
+ * Background sync: re-checks online payments started in the last 30 minutes, so an order turns Paid
+ * even when the customer never comes back and no webhook can reach the server (e.g. on a laptop).
+ */
+export async function syncRecentGatewayPayments(limit = 10) {
+  if (!getApiNepalConfig()) return 0;
+  const now = Date.now();
+  const rows = await db.gatewayPayment.findMany({
+    where: {
+      status: "PENDING",
+      createdAt: { gt: new Date(now - 30 * 60_000) },
+      OR: [{ lastCheckedAt: null }, { lastCheckedAt: { lt: new Date(now - 20_000) } }],
+    },
+    orderBy: { lastCheckedAt: { sort: "asc", nulls: "first" } },
+    take: limit,
+    select: { id: true },
+  });
+  for (const r of rows) {
+    try {
+      await syncGatewayPayment(r.id);
+    } catch (err) {
+      console.error("[apinepal] background check failed", r.id, err instanceof Error ? err.message : err);
+      await db.gatewayPayment.update({ where: { id: r.id }, data: { lastCheckedAt: new Date() } }).catch(() => {});
+    }
+  }
+  return rows.length;
+}

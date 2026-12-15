@@ -92,7 +92,11 @@ beforeEach(() => { creates = 0; });
 
 afterAll(async () => {
   await db.paymentMethod.update({ where: { code: "apinepal" }, data: { isActive: methodWasActive } });
-  if (productId) await db.product.update({ where: { id: productId }, data: { status: "DISABLED" } });
+  if (productId) {
+    // Remove the test orders (and their pending online payments) so the background check never polls them.
+    await db.order.deleteMany({ where: { items: { some: { productId } } } });
+    await db.product.delete({ where: { id: productId } }).catch(() => db.product.update({ where: { id: productId }, data: { status: "DISABLED" } }));
+  }
   await db.$disconnect();
 });
 
@@ -128,6 +132,18 @@ describe("APINepal online payments (real database, fake gateway)", () => {
       if (saved === undefined) delete process.env.APP_URL;
       else process.env.APP_URL = saved;
     }
+  });
+
+  it("the background check confirms a payment even if the customer never comes back", async () => {
+    const order = await newOrder();
+    await gw.startGatewayPayment(order.id);
+    const gp = await db.gatewayPayment.findFirstOrThrow({ where: { orderId: order.id } });
+    await gw.syncRecentGatewayPayments(50);
+    expect((await db.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("PENDING_PAYMENT");
+    remote.get(gp.providerPaymentId)!.status = "succeeded";
+    await db.gatewayPayment.update({ where: { id: gp.id }, data: { lastCheckedAt: new Date(Date.now() - 60_000) } });
+    await gw.syncRecentGatewayPayments(50);
+    expect((await db.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("PAID");
   });
 
   it("refuses a gateway payment id that already belongs to another order", async () => {

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckCircle2, Clock, Copy, Lock, MessageSquare } from "lucide-react";
+import { CheckCircle2, Clock, Copy, Lock, MessageSquare, Zap } from "lucide-react";
 import { getCustomerOrder } from "@/server/orders/queries";
 import { canAccessOrder } from "@/server/orders/access";
 import { getCurrentUser } from "@/server/auth/session";
@@ -8,6 +8,7 @@ import { getSettings } from "@/server/settings";
 import { db } from "@/server/db";
 import { cancelOrderAction } from "@/app/actions/orders";
 import { OrderTimeline } from "@/components/store/order-timeline";
+import { AutoRefresh } from "@/components/store/auto-refresh";
 import { PaymentForm } from "./payment-form";
 import { OnlinePayButton, OnlinePaymentWatcher } from "./online-payment";
 import { getGatewayAvailability } from "@/server/payments/gateway";
@@ -42,11 +43,12 @@ export default async function OrderPage({ params, searchParams }: Props) {
   }
 
   const methodSelect = { name: true, qrImageKey: true, accountName: true, accountId: true, instructions: true, isManual: true } as const;
-  const [settings, orderMethod, gateway, gatewayPayments] = await Promise.all([
+  const [settings, orderMethod, gateway, gatewayPayments, activeDeliveries] = await Promise.all([
     getSettings(),
     db.paymentMethod.findUnique({ where: { code: order.paymentMethod }, select: methodSelect }),
     getGatewayAvailability(),
     db.gatewayPayment.findMany({ where: { orderId: order.id }, orderBy: { createdAt: "desc" }, take: 5, select: { status: true, createdAt: true } }),
+    db.supplierOrder.count({ where: { orderId: order.id, superseded: false, status: { in: ["SUBMITTING", "QUEUED", "PROCESSING"] } } }),
   ]);
   // The manual QR is always offered as a fallback, even when the order was placed for online payment.
   const method =
@@ -127,6 +129,14 @@ export default async function OrderPage({ params, searchParams }: Props) {
       <Card className="mt-8">
         <OrderTimeline status={order.status} />
       </Card>
+
+      {activeDeliveries > 0 && (status === "PAID" || status === "PROCESSING") && (
+        <Card className="mt-6 border-neon/40">
+          <p className="flex items-center gap-2 font-semibold"><Zap className="size-4 text-neon-soft" /> Your top-up is being delivered automatically…</p>
+          <p className="mt-1 text-sm text-muted">This usually takes under a minute. This page updates by itself.</p>
+          <AutoRefresh seconds={5} maxMinutes={5} />
+        </Card>
+      )}
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_380px]">
         <div className="space-y-8">

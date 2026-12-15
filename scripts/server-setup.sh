@@ -44,6 +44,8 @@ if [ "$EXISTING_ENV" -eq 0 ]; then
   echo "APINepal keys (optional, press Enter to skip; you can add them later). Typing is hidden."
   read -rsp "  APINepal LIVE secret key (sk_live_...): " APINEPAL_KEY; echo
   read -rsp "  APINepal LIVE webhook secret (whsec_...): " APINEPAL_WHSEC; echo
+  read -rsp "  Botuwa secret key (mk_live_..., optional): " BOTUWA_KEY; echo
+  read -rsp "  Botuwa webhook secret (whsec_..., optional): " BOTUWA_WHSEC; echo
   if [ -n "$APINEPAL_KEY" ] && [[ ! "$APINEPAL_KEY" =~ ^sk_live_ ]]; then
     warn "That key does not start with sk_live_. Test keys are refused on a live server; it will be saved but online payment stays off until you add a live key."
   fi
@@ -127,6 +129,10 @@ SMTP_FROM="UP Gaming Store <no-reply@$DOMAIN>"
 # APINepal (online payments). Webhook URL: https://$DOMAIN/api/webhooks/apinepal
 APINEPAL_SECRET_KEY="$APINEPAL_KEY"
 APINEPAL_WEBHOOK_SECRET="$APINEPAL_WHSEC"
+
+# Botuwa (automatic top-ups). Webhook URL: https://$DOMAIN/api/webhooks/botuwa
+BOTUWA_API_KEY="$BOTUWA_KEY"
+BOTUWA_WEBHOOK_SECRET="$BOTUWA_WHSEC"
 EOF
   umask 022
   chown "$APP_USER:$APP_USER" "$APP_DIR/.env"
@@ -223,6 +229,7 @@ say "Done! The store is running."
 echo "  Website:          https://$DOMAIN"
 echo "  Admin:            https://$DOMAIN/admin"
 echo "  APINepal webhook: https://$DOMAIN/api/webhooks/apinepal"
+echo "  Botuwa webhook:   https://$DOMAIN/api/webhooks/botuwa"
 echo "  Server IP:        $SERVER_IP"
 if [ "$DNS_IP" != "$SERVER_IP" ]; then
   warn "$DOMAIN points to '${DNS_IP:-nothing}', not this server ($SERVER_IP)."

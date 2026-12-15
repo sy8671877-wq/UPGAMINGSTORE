@@ -3,17 +3,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
-  BarChart3, ClipboardList, CreditCard, FileText, FolderTree, Inbox, LayoutDashboard, LogOut, Menu, Package, Receipt,
+  BarChart3, ClipboardList, Zap, CreditCard, FileText, FolderTree, Inbox, LayoutDashboard, LogOut, Menu, Package, Receipt,
   ScrollText, Settings, Store, TicketPercent, Users, X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { logoutAction } from "@/app/actions/auth";
 import { LogoMark } from "@/components/store/logo";
 
-const NAV: { href: string; label: string; icon: typeof Package; perm: string; badge?: "payments" | "orders" | "support" }[] = [
+const NAV: { href: string; label: string; icon: typeof Package; perm: string; badge?: "payments" | "orders" | "support" | "delivery" }[] = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard, perm: "admin.access" },
   { href: "/admin/payments", label: "Payment verification", icon: CreditCard, perm: "payments.verify", badge: "payments" },
   { href: "/admin/orders", label: "Orders", icon: ClipboardList, perm: "orders.view", badge: "orders" },
+  { href: "/admin/delivery", label: "Auto delivery", icon: Zap, perm: "orders.view", badge: "delivery" },
   { href: "/admin/products", label: "Products", icon: Package, perm: "products.manage" },
   { href: "/admin/categories", label: "Categories", icon: FolderTree, perm: "products.manage" },
   { href: "/admin/coupons", label: "Coupons", icon: TicketPercent, perm: "coupons.manage" },
@@ -34,7 +35,7 @@ export function AdminShell({
 }: {
   user: { name: string; role: string; permissions: string[] };
   storeName: string;
-  badges: Record<"payments" | "orders" | "support", number>;
+  badges: Record<"payments" | "orders" | "support" | "delivery", number>;
   children: React.ReactNode;
 }) {
   const path = usePathname();

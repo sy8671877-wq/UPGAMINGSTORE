@@ -8,6 +8,8 @@ import { ActionForm } from "@/components/admin/action-form";
 import { Check, F, PageHeader, Panel, Sel, Table } from "@/components/admin/ui";
 import { ProductForm } from "@/components/admin/product-form";
 import { adjustStockAction, deleteFieldAction, deletePackageAction, deleteProductAction, saveFieldAction, savePackageAction } from "@/app/actions/admin/catalog";
+import { saveProductDeliveryAction } from "@/app/actions/admin/delivery";
+import { BOTUWA_PROVIDER_ID, getBotuwaConfig, NAME_CHECK_OPTIONS } from "@/server/fulfillment/botuwa";
 import { Badge } from "@/components/ui/misc";
 import { formatNpr, paisaToNprString } from "@/lib/money";
 import { formatDateTime } from "@/lib/utils";
@@ -50,6 +52,37 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
       {created && <p className="rounded-xl border border-success/30 bg-success/10 p-3 text-sm text-success">Product created. Now add its packages and input fields, then set status to Active.</p>}
 
       <Panel title="Product details"><ProductForm product={product} categories={categories} /></Panel>
+
+      <Panel title="Delivery">
+        {(() => {
+          const isBotuwa = product.fulfillmentMode === "AUTOMATIC" && product.fulfillmentProvider === BOTUWA_PROVIDER_ID;
+          const keys = product.inputFields.map((f) => f.key);
+          const playerKey = ["player_id", "user_id", "uid"].find((k) => keys.includes(k)) ?? keys[0];
+          const zoneKey = ["zone_id", "server_id", "zone"].find((k) => keys.includes(k));
+          return (
+            <div className="space-y-4">
+              <p className="text-sm text-muted">
+                <strong>Automatic (Botuwa)</strong>: when an order is paid, each package is topped up on your own UniPin / Smile One account through Botuwa, and the order is completed by itself.
+                Every package needs its <strong>Botuwa product code</strong> (e.g. <code>UPFF25</code>, <code>SOML86</code>) — see <Link className="text-neon-soft" href="/admin/delivery">Auto delivery</Link> for the list.
+                Failed top-ups come back to you with the reason.
+              </p>
+              {!getBotuwaConfig() && <p className="text-sm text-warning">Botuwa is not set up on the server yet (BOTUWA_API_KEY in .env). Orders stay manual until it is.</p>}
+              {isBotuwa && (
+                <p className="text-xs text-faint">
+                  Sends player ID from field <code>{playerKey ?? "—"}</code>{zoneKey ? <> and zone ID from <code>{zoneKey}</code></> : null}.
+                </p>
+              )}
+              <ActionForm action={saveProductDeliveryAction} submitLabel="Save delivery settings">
+                <input type="hidden" name="productId" value={product.id} />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Sel label="Delivery" name="mode" defaultValue={isBotuwa ? "botuwa" : "manual"} options={[["manual", "Manual (staff deliver)"], ["botuwa", "Automatic via Botuwa"]]} />
+                  <Sel label="Show player name before payment" name="nameCheck" defaultValue={product.nameCheck ?? ""} options={NAME_CHECK_OPTIONS} />
+                </div>
+              </ActionForm>
+            </div>
+          );
+        })()}
+      </Panel>
 
       <Panel title="Packages, prices & stock">
         <p className="mb-4 text-xs text-muted">Purchase cost is admin-only and is used for profit reports. Leave “Track stock” off for top-ups with unlimited supply.</p>
@@ -178,7 +211,7 @@ function PackageFields({ p }: { p?: { name: string; description: string | null; 
       <F label="Sort order" name="sortOrder" type="number" defaultValue={p?.sortOrder ?? 0} />
       {p?.stock === null || !p ? <F label="Initial stock (if tracking)" name="initialStock" type="number" defaultValue={0} min={0} /> : <div />}
       <F label="Description (optional)" name="description" defaultValue={p?.description} className="sm:col-span-2" />
-      <F label="Supplier code (future API)" name="supplierProductCode" defaultValue={p?.supplierProductCode} />
+      <F label="Botuwa product code" name="supplierProductCode" defaultValue={p?.supplierProductCode} placeholder="e.g. UPFF25" hint="Only for automatic delivery" />
       <div className="flex flex-wrap items-center gap-6 sm:col-span-2 xl:col-span-3">
         <Check name="isActive" label="Active (visible)" defaultChecked={p ? p.isActive : true} />
         <Check name="trackStock" label="Track stock" defaultChecked={p ? p.stock !== null : false} />

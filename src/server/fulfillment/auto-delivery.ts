@@ -1,0 +1,437 @@
+import "server-only";
+import { Prisma } from "@/generated/prisma/client";
+import type { FieldValue } from "@/domain/input-fields";
+import { db } from "../db";
+import { audit } from "../audit";
+import { emit } from "../events";
+import { OrderError, transitionOrder } from "../orders/service";
+import {
+  BOTUWA_PROVIDER_ID,
+  BotuwaError,
+  createBotuwaOrder,
+  getBotuwaConfig,
+  getBotuwaOrder,
+  verifyBotuwaSignature,
+  type BotuwaConfig,
+  type BotuwaOrder,
+} from "./botuwa";
+
+/**
+ * Automatic delivery through Botuwa.
+ *
+ * Flow: an order becomes PAID → every AUTOMATIC/botuwa line is split into one supplier order per unit
+ * → the order moves to PROCESSING → each unit is sent to Botuwa with a stable Idempotency-Key →
+ * status is followed by webhook and by polling → when every unit is delivered the order is COMPLETED.
+ *
+ * Safety rules:
+ *  - a supplier order row is saved BEFORE the request, and its reference is used as Idempotency-Key, so
+ *    a crash, timeout or double click can only ever repeat the SAME purchase (Botuwa replays it);
+ *  - an unknown outcome (timeout / 5xx) is never treated as failed: the row stays SUBMITTING and the
+ *    same request is re-sent later;
+ *  - a new purchase for the same unit is only made when a person presses Retry on a FAILED attempt;
+ *  - anything that is not clearly delivered stays with staff: the order remains PROCESSING and an
+ *    internal note explains what happened. Orders are never completed on webhook content alone —
+ *    the order is always re-read from Botuwa's API.
+ */
+
+type Tx = Prisma.TransactionClient;
+type SupplierOrderRow = Prisma.SupplierOrderGetPayload<object>;
+
+const ACTIVE = ["SUBMITTING", "QUEUED", "PROCESSING", "ON_HOLD"] as const;
+/** Failure codes where the supplier may have been charged: staff must check before buying again. */
+export const UNSURE_FAILURE_CODES = new Set(["TIMEOUT", "RESULT_UNKNOWN", "SUPPLIER_ERROR"]);
+
+const ERROR_HELP: Record<string, string> = {
+  INVALID_PLAYER: "The game did not accept this player ID.",
+  INVALID_PLAYER_ID: "The player ID / zone ID format is not valid for this game.",
+  INSUFFICIENT_SUPPLIER_BALANCE: "Your UniPin / Smile One wallet is too low. Top it up, then press Retry.",
+  INSUFFICIENT_FUNDS: "Your Botuwa balance is too low for the fee. Add funds in Botuwa, then press Retry.",
+  WRONG_PIN: "UniPin wallet PIN is wrong: fix the connection in Botuwa.",
+  WRONG_CREDENTIALS: "Supplier login is wrong: fix the connection in Botuwa.",
+  SESSION_EXPIRED: "The supplier login expired: reconnect it in Botuwa.",
+  DENOMINATION_UNAVAILABLE: "The supplier does not have this item right now.",
+  NO_SUPPLIER_CONNECTION: "No supplier account is connected in Botuwa.",
+  PRODUCT_NOT_FOUND: "The Botuwa product code on this package is wrong.",
+  PRODUCT_DISABLED: "This product is turned off in your Botuwa account.",
+  KILL_SWITCH: "Ordering is paused in Botuwa (kill switch).",
+  LIMIT_PER_ORDER: "Above the per-order spending limit set in Botuwa.",
+  LIMIT_DAILY: "Botuwa's daily spending limit is reached.",
+  TIMEOUT: "The supplier did not answer. Check your supplier history BEFORE retrying.",
+  RESULT_UNKNOWN: "The result is unknown. Check your supplier history BEFORE retrying.",
+};
+
+export function explainFailure(code: string | null, message: string | null) {
+  return (code && ERROR_HELP[code]) || message || "Not delivered.";
+}
+
+function mapStatus(s: BotuwaOrder["status"]): SupplierOrderRow["status"] {
+  switch (s) {
+    case "queued":
+      return "QUEUED";
+    case "processing":
+      return "PROCESSING";
+    case "awaiting_confirmation":
+      return "ON_HOLD";
+    case "success":
+      return "SUCCESS";
+    default:
+      return "FAILED";
+  }
+}
+
+/** Reads the player ID (and Mobile Legends zone ID) the customer typed for this order line. */
+export function extractPlayer(fields: FieldValue[]): { playerId: string; zoneId: string | null } | { error: string } {
+  const byKey = new Map(fields.map((f) => [f.key, (f.value ?? "").trim()]));
+  let player = byKey.get("player_id") ?? byKey.get("user_id") ?? byKey.get("uid") ?? fields[0]?.value?.trim() ?? "";
+  let zone = byKey.get("zone_id") ?? byKey.get("server_id") ?? byKey.get("zone") ?? null;
+  const combined = player.match(/^(\d{5,15})\s*\((\d{1,6})\)$/); // "123456789 (1234)"
+  if (combined) [player, zone] = [combined[1]!, zone || combined[2]!];
+  player = player.replace(/\s+/g, "");
+  zone = zone ? zone.replace(/\s+/g, "") : null;
+  if (!/^\d{5,15}$/.test(player)) return { error: `Player ID "${player.slice(0, 20)}" is not 5–15 digits.` };
+  if (zone && !/^\d{1,6}$/.test(zone)) return { error: `Zone ID "${zone.slice(0, 10)}" is not 1–6 digits.` };
+  return { playerId: player, zoneId: zone || null };
+}
+
+async function systemNote(orderId: string, body: string, visibility: "INTERNAL" | "CUSTOMER" = "INTERNAL", tx: Tx | typeof db = db) {
+  await tx.orderNote.create({ data: { orderId, authorId: null, visibility, body: body.slice(0, 2000) } });
+}
+
+export function isAutoDeliveryItem(item: { fulfillmentMode: string; product: { fulfillmentProvider: string } }) {
+  return item.fulfillmentMode === "AUTOMATIC" && item.product.fulfillmentProvider === BOTUWA_PROVIDER_ID;
+}
+
+/**
+ * Sends every not-yet-sent automatic unit of a paid order to Botuwa. Safe to call many times (each
+ * unit is only ever created once). Called after payment confirmation and by the admin "Send now" button.
+ */
+export async function startAutoDelivery(orderId: string, opts: { actorId?: string | null } = {}): Promise<{ sent: number; problems: string[] }> {
+  const order = await db.order.findUniqueOrThrow({
+    where: { id: orderId },
+    include: { items: { include: { product: true, package: true }, orderBy: { id: "asc" } }, supplierOrders: true },
+  });
+  const autoItems = order.items.filter(isAutoDeliveryItem);
+  if (autoItems.length === 0) return { sent: 0, problems: [] };
+  if (order.status !== "PAID" && order.status !== "PROCESSING") return { sent: 0, problems: [] };
+
+  const config = getBotuwaConfig();
+  if (!config) {
+    const msg = "Automatic delivery was skipped because Botuwa is not set up on the server (BOTUWA_API_KEY). Deliver this order manually.";
+    if (!(await db.orderNote.findFirst({ where: { orderId, body: msg } }))) await systemNote(orderId, msg);
+    return { sent: 0, problems: [msg] };
+  }
+
+  const problems: string[] = [];
+  const plans: Prisma.SupplierOrderCreateManyInput[] = [];
+  autoItems.forEach((item) => {
+    const position = order.items.findIndex((i) => i.id === item.id) + 1;
+    const code = item.package.supplierProductCode?.trim().toUpperCase() ?? "";
+    if (!/^[A-Z0-9_-]{2,40}$/.test(code)) {
+      problems.push(`${item.productName} – ${item.packageName}: no Botuwa product code on this package.`);
+      return;
+    }
+    const player = extractPlayer(item.fieldValues as FieldValue[]);
+    if ("error" in player) {
+      problems.push(`${item.productName} – ${item.packageName}: ${player.error}`);
+      return;
+    }
+    for (let unit = 1; unit <= item.quantity; unit++) {
+      if (order.supplierOrders.some((s) => s.orderItemId === item.id && s.unitIndex === unit)) continue;
+      plans.push({
+        orderId,
+        orderItemId: item.id,
+        provider: BOTUWA_PROVIDER_ID,
+        unitIndex: unit,
+        attempt: 1,
+        externalRef: `${order.orderNumber}-${position}-${unit}`,
+        productCode: code,
+        playerId: player.playerId,
+        zoneId: player.zoneId,
+      });
+    }
+  });
+
+  if (plans.length === 0 && problems.length === 0) return { sent: 0, problems }; // everything already sent
+
+  let movedToProcessing = false;
+  try {
+    await db.$transaction(async (tx) => {
+      if (order.status === "PAID") {
+        await transitionOrder(tx, {
+          orderId,
+          from: "PAID",
+          to: "PROCESSING",
+          actorId: opts.actorId ?? null,
+          note: plans.length ? "Your top-up is being delivered automatically." : null,
+          customerVisible: true,
+        });
+        movedToProcessing = true;
+      }
+      if (plans.length) await tx.supplierOrder.createMany({ data: plans });
+      if (problems.length) {
+        await systemNote(orderId, `Automatic delivery could not send some items — deliver them manually:\n• ${problems.join("\n• ")}`, "INTERNAL", tx);
+      }
+      await audit(
+        {
+          actorId: opts.actorId ?? null,
+          action: "fulfillment.dispatch",
+          entityType: "Order",
+          entityId: orderId,
+          summary: `${order.orderNumber}: ${plans.length} top-up(s) sent to Botuwa${problems.length ? `, ${problems.length} problem(s)` : ""}`,
+          metadata: { refs: plans.map((p) => p.externalRef) },
+        },
+        tx,
+      );
+    });
+  } catch (err) {
+    // Another request moved the order or created the same rows first: it owns the dispatch.
+    if (err instanceof OrderError || (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) return { sent: 0, problems };
+    throw err;
+  }
+  if (movedToProcessing) emit({ type: "order.status_changed", orderId, orderNumber: order.orderNumber, from: "PAID", to: "PROCESSING" });
+
+  const rows = await db.supplierOrder.findMany({ where: { externalRef: { in: plans.map((p) => p.externalRef) } } });
+  let changed = false;
+  for (const row of rows) changed = (await submitSupplierOrder(config, row)) || changed;
+  if (changed) await reconcileOrder(orderId);
+  return { sent: rows.length, problems };
+}
+
+/** Sends (or re-sends, with the same Idempotency-Key) one saved supplier order. Returns true when its status changed. */
+async function submitSupplierOrder(config: BotuwaConfig, row: SupplierOrderRow): Promise<boolean> {
+  try {
+    const remote = await createBotuwaOrder(config, { productCode: row.productCode, playerId: row.playerId, zoneId: row.zoneId, externalRef: row.externalRef });
+    return await applyRemote(row, remote);
+  } catch (err) {
+    if (err instanceof BotuwaError && !err.retryable) {
+      // A definite refusal: nothing was bought (Botuwa only charges after validation).
+      await db.supplierOrder.update({
+        where: { id: row.id },
+        data: { status: "FAILED", providerStatus: "refused", errorCode: err.code, errorMessage: err.message.slice(0, 300), lastCheckedAt: new Date() },
+      });
+      await systemNote(row.orderId, `Automatic delivery refused by Botuwa (${row.externalRef}): ${explainFailure(err.code, err.message)}`);
+      return true;
+    }
+    // Unknown outcome: keep SUBMITTING; the background sync re-sends the SAME request later.
+    console.error("[botuwa] submit failed, will retry with the same key", row.externalRef, err instanceof Error ? err.message : err);
+    await db.supplierOrder.update({ where: { id: row.id }, data: { lastCheckedAt: new Date(), errorMessage: "Waiting to confirm with Botuwa (will retry automatically)." } });
+    return false;
+  }
+}
+
+/** Stores Botuwa's view of a supplier order. Returns true when the status changed. */
+async function applyRemote(row: SupplierOrderRow, remote: BotuwaOrder): Promise<boolean> {
+  if (remote.externalRef && remote.externalRef !== row.externalRef) {
+    console.error("[botuwa] reference mismatch, ignoring", row.externalRef, remote.externalRef);
+    return false;
+  }
+  const status = mapStatus(remote.status);
+  const changed = status !== row.status;
+  await db.supplierOrder.update({
+    where: { id: row.id },
+    data: {
+      status,
+      providerOrderId: remote.id,
+      providerNumber: remote.number,
+      providerStatus: remote.status,
+      holdReason: remote.holdReason,
+      errorCode: remote.error?.code ?? (remote.status === "insufficient_balance" ? "INSUFFICIENT_SUPPLIER_BALANCE" : null),
+      errorMessage: remote.error?.message ?? null,
+      playerName: remote.playerName ?? row.playerName,
+      transactionNo: remote.transactionNo,
+      feeText: remote.fee,
+      costText: remote.cost ? `${remote.cost} ${remote.costCurrency ?? ""}`.trim() : null,
+      completedAt: status === "SUCCESS" ? (row.completedAt ?? new Date()) : row.completedAt,
+      lastCheckedAt: new Date(),
+      raw: remote.raw as Prisma.InputJsonValue,
+    },
+  });
+  if (changed && status === "FAILED") {
+    const code = remote.error?.code ?? (remote.status === "insufficient_balance" ? "INSUFFICIENT_SUPPLIER_BALANCE" : remote.status.toUpperCase());
+    await systemNote(row.orderId, `Automatic delivery FAILED for ${row.externalRef} (player ${row.playerId}): ${explainFailure(code, remote.error?.message ?? null)} Deliver manually or press Retry.`);
+  }
+  if (changed && status === "ON_HOLD") {
+    await systemNote(row.orderId, `Automatic delivery is ON HOLD in Botuwa for ${row.externalRef}${remote.holdReason ? ` (${remote.holdReason})` : ""}. Open the Botuwa console to continue it — do not buy it again until you have checked.`);
+  }
+  if (changed && status === "SUCCESS" && row.status === "FAILED") {
+    await systemNote(row.orderId, `Botuwa now reports ${row.externalRef} as DELIVERED although it was marked failed earlier. Check the order is not delivered twice.`);
+  }
+  return changed;
+}
+
+/** Re-reads one supplier order from Botuwa (or re-sends it if it was never confirmed). */
+export async function syncSupplierOrder(id: string): Promise<SupplierOrderRow["status"]> {
+  const config = getBotuwaConfig();
+  const row = await db.supplierOrder.findUniqueOrThrow({ where: { id } });
+  if (!config) return row.status;
+  let changed: boolean;
+  if (row.status === "SUBMITTING") {
+    changed = await submitSupplierOrder(config, row);
+  } else {
+    try {
+      changed = await applyRemote(row, await getBotuwaOrder(config, row.providerOrderId ?? row.externalRef));
+    } catch (err) {
+      await db.supplierOrder.update({ where: { id }, data: { lastCheckedAt: new Date() } });
+      throw err;
+    }
+  }
+  if (changed) await reconcileOrder(row.orderId);
+  return (await db.supplierOrder.findUniqueOrThrow({ where: { id }, select: { status: true } })).status;
+}
+
+/** Completes the order when every automatic unit is delivered and nothing is left for staff. */
+export async function reconcileOrder(orderId: string) {
+  const order = await db.order.findUniqueOrThrow({
+    where: { id: orderId },
+    include: { items: { include: { product: true } }, supplierOrders: { where: { superseded: false } } },
+  });
+  const autoItems = order.items.filter(isAutoDeliveryItem);
+  const allUnitsDelivered = autoItems.every((item) =>
+    Array.from({ length: item.quantity }, (_, i) => i + 1).every((unit) =>
+      order.supplierOrders.some((s) => s.orderItemId === item.id && s.unitIndex === unit && s.status === "SUCCESS"),
+    ),
+  );
+  if (!allUnitsDelivered || autoItems.length === 0) return;
+
+  const delivered = order.supplierOrders.filter((s) => s.status === "SUCCESS");
+  if (order.status !== "PROCESSING") {
+    if (order.status === "PAID" || order.status === "COMPLETED") return;
+    await systemNote(orderId, `Botuwa delivered this order while it was ${order.status.toLowerCase()}. Check whether a refund or reversal is needed.`);
+    return;
+  }
+  if (autoItems.length !== order.items.length) {
+    const msg = "All automatic items are delivered. Deliver the remaining manual items, then mark the order Completed.";
+    if (!(await db.orderNote.findFirst({ where: { orderId, body: msg } }))) await systemNote(orderId, msg);
+    return;
+  }
+
+  const lines = delivered.map((s) => {
+    const item = order.items.find((i) => i.id === s.orderItemId);
+    return `${item?.packageName ?? s.productCode} → ${s.playerName ? `${s.playerName} (ID ${s.playerId})` : `ID ${s.playerId}`}${s.transactionNo ? `, transaction ${s.transactionNo}` : ""}`;
+  });
+  const message = `Delivered automatically ✅ ${lines.join("; ")}`.slice(0, 1000);
+  try {
+    await db.$transaction(async (tx) => {
+      await transitionOrder(tx, {
+        orderId,
+        from: "PROCESSING",
+        to: "COMPLETED",
+        actorId: null,
+        note: message,
+        customerVisible: true,
+        extra: { completedAt: new Date(), deliveryNote: message },
+      });
+      await systemNote(orderId, message, "CUSTOMER", tx);
+      await audit({ actorId: null, action: "fulfillment.complete", entityType: "Order", entityId: orderId, summary: `${order.orderNumber} delivered automatically by Botuwa` }, tx);
+    });
+  } catch (err) {
+    if (err instanceof OrderError) return; // someone changed the order meanwhile
+    throw err;
+  }
+  emit({ type: "order.status_changed", orderId, orderNumber: order.orderNumber, from: "PROCESSING", to: "COMPLETED" });
+}
+
+/**
+ * Staff: buy a FAILED unit again. Creates a NEW supplier order with a new reference (Botuwa's rule:
+ * a new key only after failed / insufficient_balance / cancelled). For failures where the supplier may
+ * have been charged, staff must confirm they checked the supplier history first.
+ */
+export async function retrySupplierOrder(args: { supplierOrderId: string; actorId: string; confirmedNotDelivered: boolean }) {
+  const config = getBotuwaConfig();
+  if (!config) throw new OrderError("Botuwa is not set up on the server.");
+  const row = await db.supplierOrder.findUniqueOrThrow({ where: { id: args.supplierOrderId }, include: { order: true } });
+  if (row.superseded) throw new OrderError("This attempt was already retried.");
+  if (row.status !== "FAILED") throw new OrderError("Only failed deliveries can be retried.");
+  if (row.order.status !== "PROCESSING") throw new OrderError("Retry is only possible while the order is Processing.");
+  if (UNSURE_FAILURE_CODES.has(row.errorCode ?? "") && !args.confirmedNotDelivered) {
+    throw new OrderError("This failure may have charged your supplier. Check your UniPin / Smile One history, then tick the confirmation box.");
+  }
+  const attempt = row.attempt + 1;
+  if (attempt > 5) throw new OrderError("Too many attempts. Deliver this item manually.");
+  const base = row.externalRef.replace(/-r\d+$/, "");
+  const fresh = await db.$transaction(async (tx) => {
+    const res = await tx.supplierOrder.updateMany({ where: { id: row.id, superseded: false, status: "FAILED" }, data: { superseded: true } });
+    if (res.count === 0) throw new OrderError("This attempt was already retried.");
+    const created = await tx.supplierOrder.create({
+      data: {
+        orderId: row.orderId,
+        orderItemId: row.orderItemId,
+        provider: row.provider,
+        unitIndex: row.unitIndex,
+        attempt,
+        externalRef: `${base}-r${attempt}`,
+        productCode: row.productCode,
+        playerId: row.playerId,
+        zoneId: row.zoneId,
+      },
+    });
+    await audit(
+      { actorId: args.actorId, action: "fulfillment.retry", entityType: "Order", entityId: row.orderId, summary: `${row.order.orderNumber}: retried ${row.externalRef} as ${created.externalRef}` },
+      tx,
+    );
+    return created;
+  });
+  if (await submitSupplierOrder(config, fresh)) await reconcileOrder(row.orderId);
+}
+
+/** Background sync: follows supplier orders that are not finished yet. */
+export async function syncActiveSupplierOrders(limit = 15) {
+  if (!getBotuwaConfig()) return 0;
+  const now = Date.now();
+  const rows = await db.supplierOrder.findMany({
+    where: {
+      superseded: false,
+      createdAt: { gt: new Date(now - 3 * 24 * 3600_000) },
+      OR: [
+        { status: { in: ["SUBMITTING", "QUEUED", "PROCESSING"] }, OR: [{ lastCheckedAt: null }, { lastCheckedAt: { lt: new Date(now - 8_000) } }] },
+        { status: "ON_HOLD", OR: [{ lastCheckedAt: null }, { lastCheckedAt: { lt: new Date(now - 120_000) } }] },
+      ],
+    },
+    orderBy: { lastCheckedAt: { sort: "asc", nulls: "first" } },
+    take: limit,
+    select: { id: true },
+  });
+  for (const r of rows) {
+    try {
+      await syncSupplierOrder(r.id);
+    } catch (err) {
+      console.error("[botuwa] sync failed", r.id, err instanceof Error ? err.message : err);
+    }
+  }
+  return rows.length;
+}
+
+export function hasActiveSupplierOrders(rows: { status: string; superseded: boolean }[]) {
+  return rows.some((r) => !r.superseded && (ACTIVE as readonly string[]).includes(r.status));
+}
+
+/** POST /api/webhooks/botuwa. The body only tells us WHICH order to re-read; its content is never trusted. */
+export async function handleBotuwaWebhook(request: Request): Promise<Response> {
+  const config = getBotuwaConfig();
+  if (!config?.webhookSecret) return Response.json({ error: "not_configured" }, { status: 503 });
+  const raw = await request.text();
+  if (raw.length > 100_000 || !verifyBotuwaSignature(raw, request.headers.get("x-megaknight-signature"), config.webhookSecret)) {
+    return Response.json({ error: "invalid_signature" }, { status: 400 });
+  }
+  let ref: string | null = null;
+  let id: string | null = null;
+  try {
+    const body = JSON.parse(raw) as { data?: { id?: unknown; external_ref?: unknown } };
+    if (typeof body.data?.external_ref === "string") ref = body.data.external_ref;
+    if (typeof body.data?.id === "string") id = body.data.id;
+  } catch {
+    return Response.json({ error: "invalid_json" }, { status: 400 });
+  }
+  const row = await db.supplierOrder.findFirst({
+    where: { OR: [...(ref ? [{ externalRef: ref }] : []), ...(id ? [{ providerOrderId: id }] : [])] },
+    select: { id: true },
+  });
+  if (!row || (!ref && !id)) return Response.json({ received: true, ignored: true });
+  try {
+    await syncSupplierOrder(row.id);
+  } catch (err) {
+    console.error("[botuwa] webhook processing failed", row.id, err);
+    return Response.json({ error: "retry_later" }, { status: 503 });
+  }
+  return Response.json({ received: true });
+}

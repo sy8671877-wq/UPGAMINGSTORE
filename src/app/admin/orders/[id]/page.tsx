@@ -15,6 +15,9 @@ import { Badge, StatusBadge } from "@/components/ui/misc";
 import { formatNpr, paisaToNprString } from "@/lib/money";
 import { formatDateTime } from "@/lib/utils";
 import { CopyButton } from "@/components/admin/copy-button";
+import { SupplierOrderCard } from "@/components/admin/supplier-orders";
+import { sendAutoDeliveryAction } from "@/app/actions/admin/delivery";
+import { isAutoDeliveryItem } from "@/server/fulfillment/auto-delivery";
 
 export const metadata = { title: "Order" };
 
@@ -24,7 +27,8 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   const order = await db.order.findUnique({
     where: { id },
     include: {
-      items: true,
+      items: { include: { product: { select: { fulfillmentProvider: true } } } },
+      supplierOrders: { orderBy: [{ orderItemId: "asc" }, { unitIndex: "asc" }, { attempt: "asc" }] },
       user: { select: { id: true, name: true } },
       payments: { orderBy: { createdAt: "desc" }, include: { screenshots: true, verifiedBy: { select: { name: true } } } },
       gatewayPayments: { orderBy: { createdAt: "desc" } },
@@ -83,6 +87,33 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
               {can(PERMISSIONS.REPORTS_VIEW) && <div className="flex justify-between text-xs text-faint"><dt>Product cost / est. margin</dt><dd>{formatNpr(cost)} / {formatNpr(order.totalPaisa - refunded - cost)}</dd></div>}
             </dl>
           </Panel>
+
+          {order.items.some(isAutoDeliveryItem) && (
+            <Panel title="Automatic delivery (Botuwa)">
+              {(() => {
+                const units = order.items.filter(isAutoDeliveryItem).reduce((n, i) => n + i.quantity, 0);
+                const sentUnits = new Set(order.supplierOrders.map((s) => `${s.orderItemId}:${s.unitIndex}`)).size;
+                const canSend = can(PERMISSIONS.ORDERS_MANAGE) && (status === "PAID" || status === "PROCESSING") && sentUnits < units;
+                return (
+                  <div className="space-y-3">
+                    {order.supplierOrders.length === 0 && (
+                      <p className="text-sm text-muted">
+                        {status === "PENDING_PAYMENT" || status === "PENDING_VERIFICATION" ? "Will be sent to Botuwa automatically once the payment is confirmed." : "Nothing was sent to Botuwa for this order."}
+                      </p>
+                    )}
+                    {order.supplierOrders.map((s) => (
+                      <SupplierOrderCard key={s.id} s={s} canAct={can(PERMISSIONS.ORDERS_MANAGE)} orderProcessing={status === "PROCESSING"} />
+                    ))}
+                    {canSend && (
+                      <ActionForm action={sendAutoDeliveryAction} submitLabel={sentUnits ? "Send the remaining items to Botuwa" : "Send to Botuwa now"} variant="secondary" confirm="Send this order's automatic items to Botuwa now?">
+                        <input type="hidden" name="orderId" value={order.id} />
+                      </ActionForm>
+                    )}
+                  </div>
+                );
+              })()}
+            </Panel>
+          )}
 
           {order.gatewayPayments.length > 0 && (
             <Panel title="Online payments (APINepal)">

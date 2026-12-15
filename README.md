@@ -2,7 +2,7 @@
 
 Online store for game top-ups, gift cards and digital subscriptions, built for **U.P. Gaming Store Pvt. Ltd.** (Nepal, prices in NPR).
 
-The store is **manual by design**. Staff verify every payment and deliver every top-up from the admin dashboard. The site does **not** check payments automatically or call any top-up API. The code is split into modules so payment gateways (Fonepay / eSewa / Khalti), supplier APIs, webhooks and notifications can be added later (see [Adding automation later](#adding-automation-later)).
+The store works **manually by default**: staff verify payments and deliver top-ups from the admin dashboard. Two optional automations can be switched on: **online payments through APINepal** (see [Online payments](#online-payments-apinepal)) and **automatic top-up delivery through Botuwa**, per product (see [Automatic delivery](#automatic-delivery-botuwa)). Both re-check everything on the server and hand anything unclear back to staff.
 
 ---
 
@@ -117,6 +117,8 @@ All variables are documented in [`.env.example`](./.env.example). Never commit `
 | `STORAGE_DIR` | no (default `./storage`) | Where uploads are stored. Holds **private payment screenshots**: keep it outside any public web root, persistent and backed up. |
 | `TRUST_PROXY` | no (default `false`) | Set to `true` only behind a reverse proxy you control that sets `X-Forwarded-For`. Otherwise attackers could fake their IP and get around rate limits. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | no | Outgoing email. Without `SMTP_HOST`, emails are printed to the server log instead. Port 465 uses implicit TLS; 587 uses STARTTLS. |
+| `BOTUWA_API_KEY`, `BOTUWA_WEBHOOK_SECRET` | no | Automatic top-up delivery via Botuwa (see [Automatic delivery](#automatic-delivery-botuwa)). `mk_live_…` secret key and `whsec_…` webhook secret. |
+| `BACKGROUND_SYNC` | no (default on) | Set to `false` to stop the built-in 15-second check of pending online payments and automatic deliveries (e.g. on extra app instances). |
 | `APINEPAL_SECRET_KEY`, `APINEPAL_WEBHOOK_SECRET` | no | Automatic online payments via APINepal (see [Online payments](#online-payments-apinepal)). `sk_test_…` keys are refused on a production server unless `APINEPAL_ALLOW_TEST_MODE=true`. |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | no | If both are set, `npm run db:seed` creates a super admin. Remove them afterwards. |
 | `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD` | tests only | Admin account used by the Playwright tests. |
@@ -247,9 +249,25 @@ How it works: the customer clicks **Pay online** on their order page and pays on
 - re-reads the payment from APINepal's API, **and**
 - confirms the payment belongs to this order and the paid amount equals the order total.
 
-A browser redirect is never trusted. Without a public webhook URL (e.g. on a laptop), payments are still confirmed when the customer returns from checkout or presses **Check again**. APINepal refuses non-public callback URLs, so on localhost the store sends no return URLs at all: after paying, the customer comes back to the order page themselves and presses **Check again**.
+A browser redirect is never trusted. Without a public webhook URL (e.g. on a laptop), payments are still confirmed by a background check every 15 seconds (payments started in the last 30 minutes), and when the customer returns or presses **Check again**. APINepal refuses non-public callback URLs, so on localhost the store sends no return URLs: the customer comes back to the order page themselves.
 
 Payments that arrive for an order that is already cancelled or paid, or with the wrong amount, are **not** applied. They appear under **Admin → Payments → Online payments needing attention** for a refund or a manual decision. The manual QR + screenshot method stays available as a fallback.
+
+### Automatic delivery (Botuwa)
+
+Optional automatic top-ups for Free Fire (UniPin) and Mobile Legends (Smile One) through [Botuwa](https://botuwa.com/docs). Botuwa places each top-up on **your own** supplier account and charges a small fee per delivered order.
+
+1. Create a Botuwa account and connect your UniPin / Smile One account (use a separate account for the shop and keep only a few days of balance in it). Do one test top-up in Botuwa's console to your own player ID.
+2. Put the keys in the server's `.env`: `BOTUWA_API_KEY` (`mk_live_…`) and, optionally, `BOTUWA_WEBHOOK_SECRET` (`whsec_…`). Restart the app.
+3. In Botuwa → API → Webhooks, register `https://<your-domain>/api/webhooks/botuwa` (optional: deliveries are also checked every 15 seconds).
+4. For each product: put the **Botuwa product code** on every package (e.g. `UPFF115`), then set **Delivery → Automatic via Botuwa** and, if wanted, **Show player name before payment**. **Admin → Auto delivery** shows the code list and checks every package's code against Botuwa's catalogue.
+
+How it works: when an order becomes **Paid**, each unit of each automatic item is saved as a supplier order and sent to Botuwa with a stable `Idempotency-Key`, and the order moves to **Processing**. Status is followed by webhook (signature verified, then the order is re-read from Botuwa's API) and by the background check. When every unit is delivered, the order becomes **Completed** with the player name and transaction number in the customer's message.
+
+Safety:
+- A request without a clear answer is re-sent with the **same** key, so it can never buy twice. A new purchase is only made when staff press **Retry** on a failed delivery. Where the supplier may have been charged (timeout / unknown result), Retry requires confirming the supplier history was checked.
+- Failures, holds, missing product codes and orders that mix manual and automatic items stay **Processing** with an internal note, and are listed under **Admin → Auto delivery → Needs attention**.
+- Without a Botuwa key, nothing is sent and paid orders wait for manual delivery.
 
 ### Financial reports
 
@@ -426,11 +444,11 @@ Extension points that are already in the code:
 | Future feature | Where to plug it in |
 | --- | --- |
 | Fonepay / eSewa / Khalti gateway | **APINepal is already integrated** (`src/server/payments/apinepal.ts`, `gateway.ts`, webhook at `src/app/api/webhooks/apinepal`). For another gateway, follow the same pattern: implement a client, store attempts in `GatewayPayment`, verify server-side, then apply through the same confirmation path. |
-| Supplier / top-up API | Implement `FulfillmentProvider` in `src/server/fulfillment/provider.ts`, then set a product's fulfilment mode to `AUTOMATIC` and its provider code. Packages already have a `supplierProductCode` field. `dispatchFulfillment` runs after payment approval for automatic items only. |
+| Supplier / top-up API | **Botuwa is already integrated** (`src/server/fulfillment/botuwa.ts`, `auto-delivery.ts`, webhook at `src/app/api/webhooks/botuwa`). For another supplier, follow the same pattern: one `SupplierOrder` row per unit, saved before the request, with an idempotent reference. |
 | SMS / WhatsApp / push notifications | Subscribe to domain events (`order.created`, `order.status_changed`, `payment.submitted`, …) in `src/server/events/index.ts`. |
 | Cloud file storage (S3/R2) | Implement the `Storage` interface in `src/server/storage/index.ts`. |
 
-Until a real, verified integration exists, keep products on `MANUAL`. The code deliberately contains no simulated gateway.
+Products stay `MANUAL` until an admin switches them to automatic. The code contains no simulated gateway or supplier.
 
 ---
 

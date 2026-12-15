@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { Check, Minus, Plus, ShoppingCart, UserCheck, Zap } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, Loader2, Minus, Plus, RotateCw, ShoppingCart, UserCheck, UserX, Zap } from "lucide-react";
 import { checkPlayerNameAction, type NameCheckResult } from "@/app/actions/name-check";
 import { formatNpr } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -13,7 +13,29 @@ import { cart } from "./cart-store";
 type Pkg = { id: string; name: string; description: string | null; pricePaisa: number; compareAtPaisa: number | null; stock: number | null; maxPerOrder: number };
 type FieldDef = InputFieldDef & { id: string; placeholder: string | null; helpText: string | null };
 
-export function OrderForm({ product, packages, fields, nameCheck = false }: { product: { name: string; slug: string }; packages: Pkg[]; fields: FieldDef[]; nameCheck?: boolean }) {
+/** Same keys the server reads (fulfillment/auto-delivery.ts extractPlayer). */
+function playerKeys(values: Record<string, string>) {
+  const pick = (keys: string[]) => keys.map((k) => values[k]?.trim()).find((v) => v);
+  const raw = pick(["player_id", "user_id", "uid"]) ?? "";
+  const m = raw.match(/^(\d{5,15})\s*\((\d{1,6})\)$/);
+  const playerId = m ? m[1]! : raw;
+  const zoneId = m ? m[2]! : (pick(["zone_id", "server_id", "zone"]) ?? "");
+  return { playerId, zoneId };
+}
+
+export function OrderForm({
+  product,
+  packages,
+  fields,
+  nameCheck = false,
+  nameCheckNeedsZone = false,
+}: {
+  product: { name: string; slug: string };
+  packages: Pkg[];
+  fields: FieldDef[];
+  nameCheck?: boolean;
+  nameCheckNeedsZone?: boolean;
+}) {
   const router = useRouter();
   const firstAvailable = packages.find((p) => p.stock !== 0);
   const [packageId, setPackageId] = useState(firstAvailable?.id ?? "");
@@ -22,7 +44,33 @@ export function OrderForm({ product, packages, fields, nameCheck = false }: { pr
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [added, setAdded] = useState(false);
   const [nameResult, setNameResult] = useState<NameCheckResult | null>(null);
-  const [checking, startCheck] = useTransition();
+  const [checking, setChecking] = useState(false);
+  const cache = useRef(new Map<string, NameCheckResult>());
+  const latest = useRef("");
+
+  // Look the in-game name up by itself once the ID looks complete (after a short pause in typing).
+  const { playerId, zoneId } = playerKeys(values);
+  const ready = /^\d{5,15}$/.test(playerId) && (!nameCheckNeedsZone || /^\d{1,6}$/.test(zoneId));
+  const lookupKey = ready ? `${playerId}|${zoneId}` : "";
+  async function runCheck(force = false) {
+    if (!lookupKey) return;
+    latest.current = lookupKey;
+    const cached = cache.current.get(lookupKey);
+    if (cached && !force) return setNameResult(cached);
+    setChecking(true);
+    const res = await checkPlayerNameAction(product.slug, values).catch(() => ({ ok: false as const, message: "Name check is unavailable right now. You can still order." }));
+    if (res.ok || !/unavailable|Too many/i.test(res.message)) cache.current.set(lookupKey, res);
+    if (latest.current === lookupKey) {
+      setNameResult(res);
+      setChecking(false);
+    }
+  }
+  useEffect(() => {
+    if (!nameCheck || !lookupKey) return;
+    const t = setTimeout(() => void runCheck(), 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nameCheck, lookupKey]);
   const pkg = packages.find((p) => p.id === packageId);
   const maxQty = pkg ? Math.min(pkg.maxPerOrder, pkg.stock ?? Infinity) : 1;
 
@@ -98,7 +146,7 @@ export function OrderForm({ product, packages, fields, nameCheck = false }: { pr
             {fields.map((f) => (
               <Field key={f.key} label={f.label} htmlFor={`f-${f.key}`} required={f.isRequired} error={errors[f.key]} hint={f.helpText}>
                 {f.type === "SELECT" ? (
-                  <Select id={`f-${f.key}`} value={values[f.key] ?? ""} onChange={(e) => { setValues({ ...values, [f.key]: e.target.value }); setNameResult(null); }} aria-invalid={!!errors[f.key]}>
+                  <Select id={`f-${f.key}`} value={values[f.key] ?? ""} onChange={(e) => { setValues({ ...values, [f.key]: e.target.value }); setNameResult(null); latest.current = ""; setChecking(false); }} aria-invalid={!!errors[f.key]}>
                     <option value="">Select…</option>
                     {f.options.map((o) => <option key={o}>{o}</option>)}
                   </Select>
@@ -119,20 +167,36 @@ export function OrderForm({ product, packages, fields, nameCheck = false }: { pr
             ))}
           </div>
           {nameCheck && (
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={checking}
-                onClick={() => startCheck(async () => setNameResult(await checkPlayerNameAction(product.slug, values)))}
-              >
-                <UserCheck className="size-4" /> {checking ? "Checking…" : "Check player name"}
-              </Button>
-              <p className="text-sm" aria-live="polite">
-                {nameResult?.ok && <span className="text-success">✓ In-game name: <strong>{nameResult.playerName}</strong></span>}
-                {nameResult && !nameResult.ok && <span className="text-warning">{nameResult.message}</span>}
+            <div
+              aria-live="polite"
+              data-testid="name-check"
+              className={cn(
+                "mt-4 flex items-center gap-3 rounded-xl border p-3 text-sm",
+                checking ? "border-line bg-coal-2" : nameResult?.ok ? "border-success/40 bg-success/10" : nameResult ? "border-warning/40 bg-warning/10" : "border-dashed border-line bg-coal-2",
+              )}
+            >
+              <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", nameResult?.ok && !checking ? "bg-success/20 text-success" : nameResult && !checking ? "bg-warning/20 text-warning" : "bg-coal-3 text-muted")}>
+                {checking ? <Loader2 className="size-4 animate-spin" /> : nameResult?.ok ? <UserCheck className="size-4" /> : nameResult ? <UserX className="size-4" /> : <UserCheck className="size-4" />}
+              </span>
+              <p className="min-w-0 flex-1">
+                {checking ? (
+                  <span className="text-muted">Checking player name…</span>
+                ) : nameResult?.ok && lookupKey ? (
+                  <>
+                    <span className="block text-xs text-muted">In-game name</span>
+                    <strong className="break-words text-base text-success">{nameResult.playerName}</strong>
+                  </>
+                ) : nameResult && !nameResult.ok && lookupKey ? (
+                  <span className="text-warning">{nameResult.message}</span>
+                ) : (
+                  <span className="text-muted">Enter your {nameCheckNeedsZone ? "User ID and Zone ID" : "Player ID"} and we&apos;ll show your in-game name, so you can be sure it&apos;s the right account.</span>
+                )}
               </p>
+              {lookupKey && !checking && nameResult && (
+                <Button type="button" variant="ghost" size="sm" onClick={() => void runCheck(true)} aria-label="Check player name again">
+                  <RotateCw className="size-4" />
+                </Button>
+              )}
             </div>
           )}
         </section>

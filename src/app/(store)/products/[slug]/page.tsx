@@ -59,7 +59,7 @@ export default async function ProductPage({ params }: { params: Params }) {
           )}
 
           <div className="mt-8">
-            <OrderForm product={{ name: product.name, slug: product.slug }} packages={product.packages} fields={product.inputFields} nameCheck={!!parseNameCheck(product.nameCheck) && !!getBotuwaConfig()} />
+            <OrderForm product={{ name: product.name, slug: product.slug }} packages={product.packages} fields={product.inputFields} nameCheck={!!parseNameCheck(product.nameCheck) && !!getBotuwaConfig()} nameCheckNeedsZone={parseNameCheck(product.nameCheck)?.key === "mlbb"} />
           </div>
 
           {product.description && (

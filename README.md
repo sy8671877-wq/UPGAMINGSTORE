@@ -397,6 +397,8 @@ Notes:
 
 Two things hold all business data: **the PostgreSQL database** and **the `STORAGE_DIR` folder** (product images, QR code, payment screenshots). Back up both.
 
+**On a Mac:** `bash scripts/mac-backup.sh` saves the database, `storage/` and `.env` into one AES-256 password-protected disk image in `~/UPGamingBackups/`. Copy it to Google Drive, iCloud or a USB drive. Its `upgaming.dump` and `storage.tar.gz` are the files `scripts/server-import.sh` takes.
+
 **Daily database backup** (cron example, keeps 30 days):
 
 ```bash

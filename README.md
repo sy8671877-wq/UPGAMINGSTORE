@@ -414,6 +414,8 @@ Notes:
 
 Two things hold all business data: **the PostgreSQL database** and **the `STORAGE_DIR` folder** (product images, QR code, payment screenshots). Back up both.
 
+**Updating the Mac copy:** `bash scripts/mac-update.sh` downloads the newest code from GitHub, copies it over the project (never `.env`, `.env.*` or `storage/`), then runs `npm install`, `npm run db:deploy` and `npm run build`. Start it again with `mac-start.sh`.
+
 **Running from a Mac with a Cloudflare quick tunnel:** `bash scripts/mac-start.sh` checks Postgres, starts a new tunnel, writes its link to `APP_URL` in `.env`, prints the Google redirect URI to update in Google Cloud (a quick tunnel's link changes on every start), then runs `npm start`. Ctrl+C stops both.
 
 **On a Mac:** `bash scripts/mac-backup.sh` saves the database, `storage/` and `.env` into one AES-256 password-protected disk image in `~/UPGamingBackups/`. Copy it to Google Drive, iCloud or a USB drive. Its `upgaming.dump` and `storage.tar.gz` are the files `scripts/server-import.sh` takes.

@@ -3,7 +3,6 @@ import { ArrowRight, ChevronDown, Search, Star, TicketPercent } from "lucide-rea
 import { getSettings } from "@/server/settings";
 import { listCategories, listProducts } from "@/server/catalog/queries";
 import { getHomeContent } from "@/server/content/queries";
-import { ProductGrid } from "@/components/store/product-card";
 import { CategoryTabs } from "@/components/store/category-tabs";
 import { DynamicIcon } from "@/components/store/icon";
 import { ButtonLink } from "@/components/ui/button";
@@ -13,12 +12,10 @@ import { LogoMark } from "@/components/store/logo";
 import { getStorePaymentSummary } from "@/server/payments/summary";
 
 export default async function HomePage() {
-  const [settings, content, allProducts, popular, recent, categories, pay] = await Promise.all([
+  const [settings, content, allProducts, categories, pay] = await Promise.all([
     getSettings(),
     getHomeContent(),
     listProducts({ take: 120 }),
-    listProducts({ popular: true, take: 8 }),
-    listProducts({ sort: "newest", take: 4 }),
     listCategories(),
     getStorePaymentSummary(),
   ]);
@@ -157,22 +154,6 @@ export default async function HomePage() {
                 </div>
               </div>
             ))}
-          </section>
-        )}
-
-        {/* POPULAR */}
-        {popular.length > 0 && (
-          <section>
-            <SectionHeading eyebrow="Popular" title="Most-loved top-ups" />
-            <ProductGrid products={popular} />
-          </section>
-        )}
-
-        {/* RECENTLY ADDED */}
-        {recent.length > 0 && (
-          <section>
-            <SectionHeading eyebrow="New" title="Recently added" action={<Link href="/games?sort=newest" className="text-sm font-semibold text-neon-soft hover:text-fg">See newest →</Link>} />
-            <ProductGrid products={recent} />
           </section>
         )}
 

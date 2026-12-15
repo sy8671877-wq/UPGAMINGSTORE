@@ -4,9 +4,13 @@
 #   2. starts a new tunnel and reads its https://….trycloudflare.com link
 #   3. writes that link to APP_URL in .env (a copy of the old .env is kept as .env.before-start)
 #   4. prints (and copies) the Google sign-in redirect URI to paste into Google Cloud
-#   5. runs the website (npm start) until you press Ctrl+C, which also stops the tunnel
+#   5. runs the website (npm start) until you press Ctrl+C
 #
-# Usage:  bash scripts/mac-start.sh
+# The tunnel keeps running after Ctrl+C, so running this again (e.g. after an update) keeps the
+# same link and nothing changes in Google. A Mac restart ends the tunnel; then a new link is made.
+#
+# Usage:  bash scripts/mac-start.sh              (reuse the running tunnel if there is one)
+#         bash scripts/mac-start.sh --new-link   (force a fresh link)
 # A quick tunnel gets a new link every time. With your own domain, use a fixed address instead.
 set -uo pipefail
 
@@ -35,48 +39,72 @@ CLOUDFLARED="$(command -v cloudflared || true)"
 [ -z "$CLOUDFLARED" ] && [ -x "$HOME/cloudflared" ] && CLOUDFLARED="$HOME/cloudflared"
 [ -n "$CLOUDFLARED" ] || die "cloudflared not found (expected ~/cloudflared)."
 
-say "Stopping an old website or tunnel, if one is still running…"
+say "Stopping an old website, if one is still running…"
 OLD=$(lsof -ti tcp:3000 -sTCP:LISTEN 2>/dev/null || true)
 [ -n "$OLD" ] && kill $OLD 2>/dev/null
-# Any earlier tunnel to this site, however it was started (argument order varies).
-pkill -f "cloudflared tunnel.*localhost:3000" 2>/dev/null
 sleep 2
 
-say "Starting the Cloudflare tunnel…"
-: > "$LOG"
-"$CLOUDFLARED" tunnel --url http://localhost:3000 --edge-ip-version 4 >"$LOG" 2>&1 &
-TUNNEL_PID=$!
-trap 'kill $TUNNEL_PID 2>/dev/null; echo; echo "Website and tunnel stopped."' EXIT
+link_answers() { # 000 = the name does not resolve or connect. Any HTTP answer (even 502) means it routes.
+  local code; code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$1/" 2>/dev/null)
+  [ -n "$code" ] && [ "$code" != "000" ]
+}
 
+# Keep a tunnel that is still running from last time: same link, nothing to change in Google.
 URL=""
-for _ in $(seq 1 60); do
-  URL=$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$LOG" | grep -v '//api\.' | head -1)
-  [ -n "$URL" ] && break
-  kill -0 $TUNNEL_PID 2>/dev/null || break
-  sleep 1
-done
-if [ -z "$URL" ]; then
-  tail -20 "$LOG"
-  grep -q "status 429" "$LOG" && die "Cloudflare is limiting new links for a while (too many tries). Wait 10–15 minutes, then run this again."
-  die "The tunnel did not give a link. Check the internet connection and try again."
+if [ "${1:-}" != "--new-link" ] && pgrep -f "cloudflared tunnel.*localhost:3000" >/dev/null 2>&1; then
+  URL=$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$LOG" 2>/dev/null | grep -v '//api\.' | head -1)
+  if [ -n "$URL" ] && link_answers "$URL"; then
+    say "Keeping the tunnel that is already running (the link stays the same)."
+    REUSED=1
+  else
+    URL=""
+  fi
 fi
 
-# A new link can take a little while to work. Check it from here before handing it out.
-say "Waiting for the new link to work (up to 2 minutes)…"
-LINK_OK=""
-for _ in $(seq 1 40); do
-  CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$URL/" 2>/dev/null)
-  # 000 = the name does not resolve or connect yet. Any HTTP answer (even 502 before the
-  # website is up) means Cloudflare already routes the link.
-  [ "$CODE" != "000" ] && [ -n "$CODE" ] && { LINK_OK=1; break; }
-  sleep 3
-done
-if [ -n "$LINK_OK" ]; then echo "Link works"; else
-  echo "The link does not answer yet."
-  echo "If it still does not open after 2–3 minutes: press Ctrl+C and run this script again for a fresh link."
+if [ -z "$URL" ]; then
+  # Any earlier tunnel to this site, however it was started (argument order varies).
+  pkill -f "cloudflared tunnel.*localhost:3000" 2>/dev/null
+  sleep 1
+  say "Starting the Cloudflare tunnel…"
+  : > "$LOG"
+  # In its own session, so Ctrl+C (which stops the website) and closing this window leave it running.
+  if command -v perl >/dev/null; then
+    nohup perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' -- "$CLOUDFLARED" tunnel --url http://localhost:3000 --edge-ip-version 4 >"$LOG" 2>&1 &
+  else
+    nohup "$CLOUDFLARED" tunnel --url http://localhost:3000 --edge-ip-version 4 >"$LOG" 2>&1 &
+  fi
+  TUNNEL_PID=$!
+  for _ in $(seq 1 60); do
+    URL=$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$LOG" | grep -v '//api\.' | head -1)
+    [ -n "$URL" ] && break
+    kill -0 $TUNNEL_PID 2>/dev/null || break
+    sleep 1
+  done
+  if [ -z "$URL" ]; then
+    tail -8 "$LOG"
+    if grep -q "status 429" "$LOG"; then
+      printf '\n\033[1;31m✗ Cloudflare is limiting new links for a while (too many tries).\033[0m\n'
+      echo "  The website still starts on this Mac (http://localhost:3000)."
+      echo "  Wait 10–15 minutes, then press Ctrl+C and run this script again ONCE for a share link."
+    else
+      printf '\n\033[1;31m✗ The tunnel did not give a link.\033[0m Check the internet connection, then run this again.\n'
+      echo "  The website still starts on this Mac (http://localhost:3000)."
+    fi
+  else
+    # A new link can take a little while to work. Check it from here before handing it out.
+    say "Waiting for the new link to work (up to 2 minutes)…"
+    LINK_OK=""
+    for _ in $(seq 1 40); do link_answers "$URL" && { LINK_OK=1; break; }; sleep 3; done
+    if [ -n "$LINK_OK" ]; then echo "Link works"; else
+      echo "The link does not answer yet."
+      echo "If it still does not open after 2–3 minutes: press Ctrl+C and run:  bash scripts/mac-start.sh --new-link"
+    fi
+  fi
 fi
+trap 'echo; echo "Website stopped. The tunnel keeps running, so next time the link stays the same."; echo "(To stop the tunnel too:  pkill -f \"cloudflared tunnel\")"' EXIT
 
 # ── 3. APP_URL ─────────────────────────────────────────────────────────────
+if [ -n "$URL" ]; then
 cp .env .env.before-start
 if grep -q '^APP_URL=' .env; then
   awk -v u="$URL" '/^APP_URL=/{print "APP_URL=\"" u "\""; next} {print}' .env > .env.tmp && cat .env.tmp > .env && rm -f .env.tmp
@@ -86,9 +114,18 @@ fi
 grep -q "^APP_URL=\"$URL\"" .env || die "Could not update APP_URL in .env (your old .env is in .env.before-start)."
 
 # ── 4. Google redirect URI ─────────────────────────────────────────────────
-REDIRECT="$URL/api/auth/google/callback"
-command -v pbcopy >/dev/null && printf '%s' "$REDIRECT" | pbcopy
-cat <<EOF
+if [ -n "${REUSED:-}" ]; then
+  cat <<EOF
+
+════════════════════════════════════════════════════════════════════════
+  Website link (same as before):  $URL
+  Nothing to change in Google Cloud.
+════════════════════════════════════════════════════════════════════════
+EOF
+else
+  REDIRECT="$URL/api/auth/google/callback"
+  command -v pbcopy >/dev/null && printf '%s' "$REDIRECT" | pbcopy
+  cat <<EOF
 
 ════════════════════════════════════════════════════════════════════════
   Website link (share this):  $URL
@@ -100,8 +137,10 @@ cat <<EOF
     and click Save. (The redirect URI is already copied: press Cmd+V.)
 ════════════════════════════════════════════════════════════════════════
 EOF
-if grep -q '^GOOGLE_CLIENT_ID="..*"' .env && command -v open >/dev/null; then
-  open "https://console.cloud.google.com/auth/clients" 2>/dev/null
+  if grep -q '^GOOGLE_CLIENT_ID="..*"' .env && command -v open >/dev/null; then
+    open "https://console.cloud.google.com/auth/clients" 2>/dev/null
+  fi
+fi
 fi
 
 # ── 5. Website ─────────────────────────────────────────────────────────────
@@ -109,5 +148,5 @@ if [ ! -f .next/BUILD_ID ]; then
   say "No build found; building first (2–3 minutes)…"
   npm run build || die "Build failed."
 fi
-say "Starting the website. Keep this window open; press Ctrl+C to stop everything."
+say "Starting the website. Keep this window open; Ctrl+C stops the website (the link stays)."
 npm start

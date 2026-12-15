@@ -36,9 +36,12 @@ export type PlaceOrderResult =
   | { ok: false; message: string; errors?: Record<string, string>; quote?: PublicQuote };
 
 export async function placeOrderAction(input: unknown): Promise<PlaceOrderResult> {
-  const parsed = checkoutSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, message: "Please fix the highlighted fields.", errors: zodErrors(parsed.error) };
   const user = await getCurrentUser();
+  // Signed-in customers type no contact details: the account's own are used (phone is optional).
+  const parsed = (user ? checkoutSchema.extend({ customerPhone: z.string().max(20) }) : checkoutSchema).safeParse(
+    user && input && typeof input === "object" ? { ...input, customerName: user.name, customerEmail: user.email, customerPhone: user.phone ?? "" } : input,
+  );
+  if (!parsed.success) return { ok: false, message: "Please fix the highlighted fields.", errors: zodErrors(parsed.error) };
   const settings = await getSettings();
   if (!user && !settings.checkout.guestCheckout) return { ok: false, message: "Please sign in to place an order." };
   try {

@@ -12,7 +12,8 @@ process.env.APINEPAL_WEBHOOK_SECRET = "whsec_integration";
 process.env.APINEPAL_BASE_URL = "https://apinepal.test";
 
 // ── Fake APINepal ────────────────────────────────────────────────────────────
-type Remote = { id: string; status: "pending" | "succeeded" | "failed"; identifier: string; amount_paisa: number; currency: string };
+type Remote = { id: string; status: "pending" | "succeeded" | "failed"; identifier: string; amount_paisa: number; currency: string; qr?: boolean };
+const QR_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==";
 const remote = new Map<string, Remote>();
 const idem = new Map<string, string>();
 let creates = 0;
@@ -24,8 +25,17 @@ vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.origin !== "https://apinepal.test") return realFetch(input, init);
   const auth = new Headers(init?.headers).get("authorization");
   if (auth !== "Bearer sk_test_integration") return Response.json({ success: false, code: "invalid_key", message: "bad key" }, { status: 401 });
-  const view = (p: Remote) => ({ ...p, amount: p.amount_paisa / 100, checkout_url: `https://apinepal.test/checkout/cs_${p.id}`, paid_at: p.status === "succeeded" ? new Date().toISOString() : null });
-  if (init?.method === "POST" && url.pathname === "/v2/payments") {
+  const view = (p: Remote) => ({
+    ...p, amount: p.amount_paisa / 100, checkout_url: `https://apinepal.test/checkout/cs_${p.id}`, paid_at: p.status === "succeeded" ? new Date().toISOString() : null,
+    ...(p.qr ? {
+      qr_string: "", qr_png_base64: QR_PNG,
+      bank_apps: { apps: [
+        { id: "nabil", name: "Nabil", app_name: "nBank by Nabil", logo_url: "https://apinepal.com/brand-logos/apps/nabil.webp", open_url: "https://apinepal.com/api/pay/open/abc" },
+        { id: "evil", name: "Evil", app_name: "Evil Bank", open_url: "https://evil.example/steal" },
+      ] },
+    } : {}),
+  });
+  if (init?.method === "POST" && (url.pathname === "/v2/payments" || url.pathname === "/v2/qr/fonepay")) {
     const key = new Headers(init.headers).get("idempotency-key") ?? "";
     const body = JSON.parse(String(init.body));
     lastCreateBody = body;
@@ -34,7 +44,7 @@ vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       creates++;
       id = `PAY${Date.now().toString(36).toUpperCase()}${String(++seq).padStart(4, "0")}`;
       idem.set(key, id);
-      remote.set(id, { id, status: "pending", identifier: body.identifier, amount_paisa: Math.round(body.amount * 100), currency: "NPR" });
+      remote.set(id, { id, status: "pending", identifier: body.identifier, amount_paisa: Math.round(body.amount * 100), currency: "NPR", qr: url.pathname === "/v2/qr/fonepay" });
     }
     return Response.json({ success: true, data: view(remote.get(id)!) });
   }
@@ -111,6 +121,18 @@ describe("APINepal online payments (real database, fake gateway)", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.amountPaisa).toBe(48450);
     expect(rows[0]!.mode).toBe("test");
+  });
+
+  it("returns the payable QR and only APINepal bank-app links for the popup, and serves the same QR again", async () => {
+    const order = await newOrder();
+    const a = await gw.startGatewayPayment(order.id, { qr: true });
+    expect(a.qrPng).toBe(QR_PNG);
+    expect(a.bankApps.map((x) => x.name)).toEqual(["nBank by Nabil"]); // the off-site link is dropped
+    const b = await gw.startGatewayPayment(order.id, { qr: true });
+    expect(b.qrPng).toBe(QR_PNG);
+    expect(creates).toBe(1);
+    const row = await db.gatewayPayment.findFirstOrThrow({ where: { orderId: order.id } });
+    expect(JSON.stringify(row.raw)).not.toContain("base64"); // the image is not stored
   });
 
   it("sends return URLs only when the store has a public address (APINepal rejects localhost)", async () => {

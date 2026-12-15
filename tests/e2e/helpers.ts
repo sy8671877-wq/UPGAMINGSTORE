@@ -38,17 +38,23 @@ export async function logout(page: Page) {
   await page.context().clearCookies();
 }
 
-/** Adds a Free Fire package to the cart and checks out; returns the order number. */
+/** Adds a Free Fire package to the cart and checks out from /checkout; returns the order number.
+ * Contact fields are only shown to guests: signed-in customers order with their account details. */
 export async function placeFreeFireOrder(page: Page, customer: { name: string; email: string; phone: string }, opts: { coupon?: string; playerId?: string } = {}) {
   await page.goto("/products/free-fire-diamonds");
   await page.getByRole("radio", { name: /115 Diamonds/ }).click();
   await page.fill("#f-player_id", opts.playerId ?? "987654321");
-  await page.getByRole("button", { name: "Buy now" }).click();
-  await page.waitForURL("**/checkout");
+  await page.getByRole("button", { name: "Add to cart" }).click();
+  await expect(page.getByRole("button", { name: "Added" })).toBeVisible();
+  await page.goto("/checkout");
   await expect(page.getByText("Total payable")).toBeVisible();
-  await page.fill("#customerName", customer.name);
-  await page.fill("#customerEmail", customer.email);
-  await page.fill("#customerPhone", customer.phone);
+  if (await page.locator("#customerName").count()) {
+    await page.fill("#customerName", customer.name);
+    await page.fill("#customerEmail", customer.email);
+    await page.fill("#customerPhone", customer.phone);
+  } else {
+    await expect(page.getByText(`Ordering as ${customer.name}`)).toBeVisible();
+  }
   if (opts.coupon) {
     await page.fill("#coupon", opts.coupon);
     await page.getByRole("button", { name: "Apply" }).click();

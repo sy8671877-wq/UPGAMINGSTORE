@@ -17,3 +17,17 @@ export async function getStorePaymentSummary() {
     hasOnline: payable.some((m) => !m.isManual && m.provider !== "wallet"),
   };
 }
+
+/** Methods a customer can choose when buying (same rule as checkout: the wallet only when signed in). */
+export async function getBuyMethods(signedIn: boolean) {
+  const methods = await db.paymentMethod.findMany({
+    where: { isActive: true },
+    orderBy: { sortOrder: "asc" },
+    select: { code: true, name: true, isManual: true, provider: true },
+  });
+  const gatewayReady = !!getApiNepalConfig();
+  return methods
+    .filter((m) => (m.provider === "wallet" ? signedIn : m.isManual || gatewayReady))
+    .map((m) => ({ code: m.code, name: m.name, kind: m.provider === "wallet" ? ("wallet" as const) : m.isManual ? ("manual" as const) : ("online" as const) }));
+}
+export type BuyMethod = Awaited<ReturnType<typeof getBuyMethods>>[number];

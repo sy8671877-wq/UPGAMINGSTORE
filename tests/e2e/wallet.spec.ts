@@ -46,11 +46,14 @@ test("wallet: add money (staff verify) → pay an order from the wallet → refu
   await page.goto("/products/free-fire-diamonds");
   await page.getByRole("radio", { name: /115 Diamonds/ }).click();
   await page.fill("#f-player_id", "555666777");
+  // Buy now opens the confirm popup: account details, no contact form.
   await page.getByRole("button", { name: "Buy now" }).click();
-  await page.waitForURL("**/checkout");
-  await expect(page.getByText("Balance NPR 500")).toBeVisible();
-  await page.check("input[type=checkbox]");
-  await page.getByRole("button", { name: /Pay from wallet · NPR 140/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Confirm your order" })).toBeVisible();
+  await expect(dialog.getByText("555666777")).toBeVisible();
+  await dialog.getByRole("radio", { name: /Wallet/ }).click();
+  await dialog.getByRole("button", { name: "Pay NPR 140" }).click();
+  await expect(dialog.getByRole("heading", { name: "Payment received!" })).toBeVisible();
   await page.waitForURL(/\/orders\/UPG-/);
   const order = page.url().match(/(UPG-\d{6}-[A-Z0-9]{6})/)![1]!;
   await expect(page.getByRole("heading", { name: "Delivering your order" })).toBeVisible();

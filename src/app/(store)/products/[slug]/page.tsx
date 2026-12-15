@@ -7,7 +7,9 @@ import { ProductArt } from "@/components/store/product-art";
 import { OrderForm } from "@/components/store/order-form";
 import { getBotuwaConfig, parseNameCheck } from "@/server/fulfillment/botuwa";
 import { RichText } from "@/components/ui/misc";
-import { getStorePaymentSummary } from "@/server/payments/summary";
+import { getBuyMethods, getStorePaymentSummary } from "@/server/payments/summary";
+import { getCurrentUser } from "@/server/auth/session";
+import { db } from "@/server/db";
 
 type Params = Promise<{ slug: string }>;
 
@@ -18,8 +20,18 @@ export async function generateMetadata({ params }: { params: Params }) {
 
 export default async function ProductPage({ params }: { params: Params }) {
   const { slug } = await params;
-  const [product, settings, pay] = await Promise.all([getProductBySlug(slug), getSettings(), getStorePaymentSummary()]);
+  const [product, settings, pay, user] = await Promise.all([getProductBySlug(slug), getSettings(), getStorePaymentSummary(), getCurrentUser()]);
   if (!product) notFound();
+  const [buyMethods, wallet] = await Promise.all([
+    getBuyMethods(!!user),
+    user ? db.user.findUnique({ where: { id: user.id }, select: { walletBalancePaisa: true } }) : null,
+  ]);
+  const buy = {
+    signedIn: !!user,
+    methods: buyMethods,
+    walletPaisa: wallet?.walletBalancePaisa ?? 0,
+    delivery: product.fulfillmentMode === "AUTOMATIC" ? "Instant (automatic)" : (product.deliveryTimeText ?? "Delivered by our team"),
+  };
 
   return (
     <div className="container-x py-8 sm:py-12">
@@ -62,7 +74,7 @@ export default async function ProductPage({ params }: { params: Params }) {
           )}
 
           <div className="mt-8">
-            <OrderForm product={{ name: product.name, slug: product.slug }} packages={product.packages} fields={product.inputFields} nameCheck={!!parseNameCheck(product.nameCheck) && !!getBotuwaConfig()} nameCheckNeedsZone={parseNameCheck(product.nameCheck)?.key === "mlbb"} />
+            <OrderForm product={{ name: product.name, slug: product.slug }} packages={product.packages} fields={product.inputFields} nameCheck={!!parseNameCheck(product.nameCheck) && !!getBotuwaConfig()} nameCheckNeedsZone={parseNameCheck(product.nameCheck)?.key === "mlbb"} buy={buy} />
           </div>
 
           {product.description && (

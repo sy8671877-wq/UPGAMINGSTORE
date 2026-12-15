@@ -24,8 +24,38 @@ export type ApiNepalPayment = {
   currency: string;
   checkoutUrl: string | null;
   paidAt: string | null;
+  /** Payable QR as a PNG data URL (present when the payment opened on a QR rail). */
+  qrPng: string | null;
+  /** On phones: one tap opens the customer's banking app with the payment filled in. */
+  bankApps: BankApp[];
   raw: Record<string, unknown>;
 };
+
+export type BankApp = { id: string; name: string; logoUrl: string | null; openUrl: string };
+
+/** Only links on APINepal's own https host are shown to customers. */
+function apinepalLink(v: unknown): string | null {
+  if (typeof v !== "string" || v.length > 500) return null;
+  try {
+    const u = new URL(v);
+    return u.protocol === "https:" && (u.hostname === "apinepal.com" || u.hostname.endsWith(".apinepal.com")) ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseBankApps(v: unknown): BankApp[] {
+  const apps = (v && typeof v === "object" ? (v as { apps?: unknown }).apps : null) ?? [];
+  if (!Array.isArray(apps)) return [];
+  return apps.slice(0, 40).flatMap((a) => {
+    if (!a || typeof a !== "object") return [];
+    const r = a as Record<string, unknown>;
+    const openUrl = apinepalLink(r.open_url);
+    const name = typeof r.app_name === "string" ? r.app_name : typeof r.name === "string" ? r.name : null;
+    if (!openUrl || !name) return [];
+    return [{ id: typeof r.id === "string" ? r.id.slice(0, 40) : name, name: name.slice(0, 60), logoUrl: apinepalLink(r.logo_url), openUrl }];
+  });
+}
 
 export class ApiNepalError extends Error {
   constructor(
@@ -90,6 +120,8 @@ export function parsePayment(data: unknown): ApiNepalPayment {
     currency: typeof d.currency === "string" ? d.currency : "NPR",
     checkoutUrl: typeof d.checkout_url === "string" ? d.checkout_url : null,
     paidAt: typeof d.paid_at === "string" ? d.paid_at : null,
+    qrPng: typeof d.qr_png_base64 === "string" && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(d.qr_png_base64) && d.qr_png_base64.length < 400_000 ? d.qr_png_base64 : null,
+    bankApps: parseBankApps(d.bank_apps),
     raw: d,
   };
 }
@@ -139,10 +171,12 @@ export async function createApiNepalPayment(
     ipnUrl: string | null;
     siteName: string;
     idempotencyKey: string;
+    /** Ask for a Fonepay QR in the response (POST /v2/qr/fonepay) instead of the project default. */
+    qr?: boolean;
   },
 ): Promise<ApiNepalPayment> {
   if (!Number.isInteger(input.amountPaisa) || input.amountPaisa < 100) throw new ApiNepalError("Amount must be at least NPR 1.", 422, "invalid_amount", false);
-  const data = await call(config, "/v2/payments", {
+  const data = await call(config, input.qr ? "/v2/qr/fonepay" : "/v2/payments", {
     method: "POST",
     idempotencyKey: input.idempotencyKey,
     body: {

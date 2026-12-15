@@ -132,8 +132,9 @@ test("duplicate clicks on Place order create exactly one order", async ({ page, 
   await page.goto("/products/pubg-mobile-uc");
   await page.getByRole("radio", { name: /^60 UC/ }).click();
   await page.fill("#f-player_id", "5123456789");
-  await page.getByRole("button", { name: "Buy now" }).click();
-  await page.waitForURL("**/checkout");
+  await page.getByRole("button", { name: "Add to cart" }).click();
+  await expect(page.getByRole("button", { name: "Added" })).toBeVisible();
+  await page.goto("/checkout");
   await expect(page.getByText("Total payable")).toBeVisible();
   await page.fill("#customerName", "Double Clicker");
   await page.fill("#customerEmail", email);

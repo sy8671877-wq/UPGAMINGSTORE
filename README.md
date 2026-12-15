@@ -119,6 +119,7 @@ All variables are documented in [`.env.example`](./.env.example). Never commit `
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | no | Outgoing email. Without `SMTP_HOST`, emails are printed to the server log instead. Port 465 uses implicit TLS; 587 uses STARTTLS. |
 | `BOTUWA_API_KEY`, `BOTUWA_WEBHOOK_SECRET` | no | Automatic top-up delivery via Botuwa (see [Automatic delivery](#automatic-delivery-botuwa)). `mk_live_…` secret key and `whsec_…` webhook secret. |
 | `BACKGROUND_SYNC` | no (default on) | Set to `false` to stop the built-in 15-second check of pending online payments and automatic deliveries (e.g. on extra app instances). |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | "Continue with Google" on the sign-in and register pages (see [Google sign-in](#google-sign-in)). |
 | `APINEPAL_SECRET_KEY`, `APINEPAL_WEBHOOK_SECRET` | no | Automatic online payments via APINepal (see [Online payments](#online-payments-apinepal)). `sk_test_…` keys are refused on a production server unless `APINEPAL_ALLOW_TEST_MODE=true`. |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | no | If both are set, `npm run db:seed` creates a super admin. Remove them afterwards. |
 | `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD` | tests only | Admin account used by the Playwright tests. |
@@ -234,6 +235,22 @@ Paid / Processing / Completed ──(refund recorded)──▶ Refunded
 - Stock is reserved with conditional database updates when the order is placed, so the store can't sell more than it has. Stock is released if the order is cancelled or rejected.
 - Every status change is stored with a timestamp and the staff member who made it. Notes can be **internal** or **visible to the customer**.
 - Unpaid orders can be bulk-cancelled from **Admin → Orders** ("Cancel stale orders").
+
+### Google sign-in
+
+Customers can sign in or register with Google. Only Google-verified emails are accepted; an existing customer account with the same email is signed in, otherwise a customer account is created. Staff accounts must use their email and password.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/) create a project, then **APIs & Services → OAuth consent screen**: External, app name, support email. Publish it (or add test users while testing).
+2. **Credentials → Create credentials → OAuth client ID → Web application.** Authorized redirect URI: `APP_URL` + `/api/auth/google/callback`, e.g. `https://www.example.com/api/auth/google/callback`.
+3. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` and restart. The button appears only when both are set.
+
+If `APP_URL` changes (a new domain or tunnel link), update the redirect URI in Google too.
+
+### Buying from a product page
+
+"Buy now" needs a signed-in customer and opens a confirm popup: player details, package, delivery, total and the payment method. Contact details come from the account. With the wallet the order is paid at once; with online payment the Fonepay QR and bank-app buttons appear in the popup (eSewa/Khalti through APINepal's checkout), and once APINepal confirms the payment the popup shows "Processing" and opens the order. The manual QR method opens the order page for the screenshot upload as before. "Add to cart" and `/checkout` still allow guests while **Admin → Settings → Allow guest checkout** is ticked.
+
+Tests for this flow run against local stand-ins for Google and APINepal: stop the dev server, then `npx playwright test -c playwright.gateway.config.ts --trace off`.
 
 ### Online payments (APINepal)
 

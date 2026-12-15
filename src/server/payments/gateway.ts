@@ -15,6 +15,7 @@ import {
   retrieveApiNepalPayment,
   verifyApiNepalSignature,
   type ApiNepalPayment,
+  type BankApp,
 } from "./apinepal";
 
 /**
@@ -60,8 +61,19 @@ function publicIpnUrl(): string | null {
   return base ? `${base}/api/webhooks/apinepal` : null;
 }
 
-/** Creates (or reuses) a gateway payment for an order awaiting payment and returns the checkout URL. */
-export async function startGatewayPayment(orderId: string): Promise<{ checkoutUrl: string }> {
+export type StartedPayment = { checkoutUrl: string; qrPng: string | null; bankApps: BankApp[] };
+
+/** The QR image is large and only needed once: keep it out of the stored copy. */
+function storable(raw: Record<string, unknown>) {
+  const { qr_png_base64: _qr, ...rest } = raw;
+  return rest as Prisma.InputJsonValue;
+}
+
+/**
+ * Creates (or reuses) a gateway payment for an order awaiting payment. Returns the hosted checkout
+ * URL and, with `qr`, the payable Fonepay QR image and banking-app links to show on our own page.
+ */
+export async function startGatewayPayment(orderId: string, opts: { qr?: boolean } = {}): Promise<StartedPayment> {
   const config = getApiNepalConfig();
   const availability = await getGatewayAvailability();
   if (!config || !availability) throw new OrderError("Online payment is not available right now. Please pay by QR instead.");
@@ -72,7 +84,13 @@ export async function startGatewayPayment(orderId: string): Promise<{ checkoutUr
   const reusable = order.gatewayPayments.find(
     (g) => g.status === "PENDING" && g.amountPaisa === order.totalPaisa && g.mode === config.mode && g.checkoutUrl && Date.now() - g.createdAt.getTime() < REUSE_PENDING_MS,
   );
-  if (reusable?.checkoutUrl) return { checkoutUrl: reusable.checkoutUrl };
+  if (reusable?.checkoutUrl) {
+    if (!opts.qr) return { checkoutUrl: reusable.checkoutUrl, qrPng: null, bankApps: [] };
+    // Reading it back serves the same QR until it expires.
+    const again = await retrieveApiNepalPayment(config, reusable.providerPaymentId).catch(() => null);
+    if (again?.status === "pending") return { checkoutUrl: reusable.checkoutUrl, qrPng: again.qrPng, bankApps: again.bankApps };
+    if (!again) return { checkoutUrl: reusable.checkoutUrl, qrPng: null, bankApps: [] };
+  }
   if (order.gatewayPayments.length >= MAX_ATTEMPTS_PER_ORDER) throw new OrderError("Too many payment attempts for this order. Please contact support.");
 
   const attempt = order.gatewayPayments.length + 1;
@@ -89,13 +107,14 @@ export async function startGatewayPayment(orderId: string): Promise<{ checkoutUr
       amountPaisa: order.totalPaisa,
       identifier,
       description: `Order ${order.orderNumber}`,
-      customer: { first_name: order.customerName.slice(0, 60), email: order.customerEmail, mobile: order.customerPhone },
+      customer: { first_name: order.customerName.slice(0, 60), email: order.customerEmail, mobile: order.customerPhone || undefined },
       metadata: { orderNumber: order.orderNumber, attempt: String(attempt) },
       successUrl: orderUrl ? `${orderUrl}/payment-return` : null,
       cancelUrl: orderUrl,
       ipnUrl: publicIpnUrl(),
       siteName: settings.store.storeName,
       idempotencyKey: `${order.id}-${attempt}`,
+      qr: opts.qr,
     });
   } catch (err) {
     console.error("[apinepal] create payment failed", err instanceof ApiNepalError ? { status: err.status, code: err.code, message: err.message } : err);
@@ -116,7 +135,7 @@ export async function startGatewayPayment(orderId: string): Promise<{ checkoutUr
         amountPaisa: order.totalPaisa,
         mode: config.mode,
         checkoutUrl: payment.checkoutUrl,
-        raw: payment.raw as Prisma.InputJsonValue,
+        raw: storable(payment.raw),
       },
     });
   } catch (err) {
@@ -128,7 +147,7 @@ export async function startGatewayPayment(orderId: string): Promise<{ checkoutUr
       throw new OrderError("The payment gateway returned an unexpected response. Please pay by QR or contact support.");
     }
   }
-  return { checkoutUrl: payment.checkoutUrl };
+  return { checkoutUrl: payment.checkoutUrl, qrPng: payment.qrPng, bankApps: payment.bankApps };
 }
 
 export type SyncResult = "paid" | "pending" | "failed" | "already_processed" | "needs_review";
@@ -152,7 +171,7 @@ export async function syncGatewayPayment(gatewayPaymentId: string): Promise<Sync
     return "pending";
   }
   if (remote.status === "failed") {
-    await db.gatewayPayment.updateMany({ where: { id: gp.id, status: "PENDING" }, data: { status: "FAILED", lastCheckedAt: new Date(), raw: remote.raw as Prisma.InputJsonValue } });
+    await db.gatewayPayment.updateMany({ where: { id: gp.id, status: "PENDING" }, data: { status: "FAILED", lastCheckedAt: new Date(), raw: storable(remote.raw) } });
     return "failed";
   }
   return applySucceeded(gp.id, remote);
@@ -176,7 +195,7 @@ async function applySucceeded(gatewayPaymentId: string, remote: ApiNepalPayment)
     const changed = await db.$transaction(async (tx) => {
       const res = await tx.gatewayPayment.updateMany({
         where: { id: gp.id, status: { in: ["PENDING", "FAILED"] } },
-        data: { status: "SUCCEEDED", needsReview: true, reviewReason: reason, paidAt, lastCheckedAt: new Date(), raw: remote.raw as Prisma.InputJsonValue },
+        data: { status: "SUCCEEDED", needsReview: true, reviewReason: reason, paidAt, lastCheckedAt: new Date(), raw: storable(remote.raw) },
       });
       if (res.count === 0) return false;
       await tx.orderNote.create({ data: { orderId: order.id, authorId: null, visibility: "INTERNAL", body: `⚠ ${reason}${testNote} Check APINepal and refund or apply the payment manually.` } });
@@ -189,7 +208,7 @@ async function applySucceeded(gatewayPaymentId: string, remote: ApiNepalPayment)
   const result = await db.$transaction(async (tx) => {
     const res = await tx.gatewayPayment.updateMany({
       where: { id: gp.id, status: { in: ["PENDING", "FAILED"] } },
-      data: { status: "SUCCEEDED", paidAt, lastCheckedAt: new Date(), raw: remote.raw as Prisma.InputJsonValue },
+      data: { status: "SUCCEEDED", paidAt, lastCheckedAt: new Date(), raw: storable(remote.raw) },
     });
     if (res.count === 0) return null; // another request already applied it
 

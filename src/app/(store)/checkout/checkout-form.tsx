@@ -88,8 +88,14 @@ export function CheckoutForm({
     <form onSubmit={onSubmit} className="mt-10 grid gap-8 lg:grid-cols-[1fr_400px]" noValidate>
       <div className="space-y-6">
         <section className="surface p-5 sm:p-6">
-          <h2 className="mb-5 text-lg font-semibold">Contact details</h2>
+          <h2 className="mb-5 text-lg font-semibold">{user ? "Your details" : "Contact details"}</h2>
+          {user && (
+            <p className="mb-4 text-sm text-muted">
+              Ordering as <strong className="text-fg">{user.name}</strong> ({user.email}). Updates go to your account.
+            </p>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
+            {!user && (<>
             <Field label="Full name" htmlFor="customerName" required error={errors.customerName} className="sm:col-span-2">
               <Input id="customerName" autoComplete="name" value={form.customerName} onChange={set("customerName")} aria-invalid={!!errors.customerName} />
             </Field>
@@ -99,6 +105,7 @@ export function CheckoutForm({
             <Field label="Phone number" htmlFor="customerPhone" required error={errors.customerPhone} hint="e.g. 98XXXXXXXX">
               <Input id="customerPhone" type="tel" autoComplete="tel" value={form.customerPhone} onChange={set("customerPhone")} aria-invalid={!!errors.customerPhone} />
             </Field>
+            </>)}
             <Field label="Note for our team (optional)" htmlFor="customerNote" error={errors.customerNote} className="sm:col-span-2">
               <Textarea id="customerNote" rows={2} maxLength={500} value={form.customerNote} onChange={set("customerNote")} />
             </Field>

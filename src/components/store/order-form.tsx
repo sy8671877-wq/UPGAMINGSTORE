@@ -9,6 +9,7 @@ import { validateFieldValues, type InputFieldDef } from "@/domain/input-fields";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/form";
 import { cart } from "./cart-store";
+import { BuyDialog, type BuyMethodOption } from "./buy-dialog";
 
 type Pkg = { id: string; name: string; description: string | null; pricePaisa: number; compareAtPaisa: number | null; stock: number | null; maxPerOrder: number };
 type FieldDef = InputFieldDef & { id: string; placeholder: string | null; helpText: string | null };
@@ -29,12 +30,15 @@ export function OrderForm({
   fields,
   nameCheck = false,
   nameCheckNeedsZone = false,
+  buy,
 }: {
   product: { name: string; slug: string };
   packages: Pkg[];
   fields: FieldDef[];
   nameCheck?: boolean;
   nameCheckNeedsZone?: boolean;
+  /** Present on the product page: "Buy now" opens the confirm-and-pay popup for signed-in customers. */
+  buy?: { signedIn: boolean; methods: BuyMethodOption[]; walletPaisa: number; delivery: string };
 }) {
   const router = useRouter();
   const firstAvailable = packages.find((p) => p.stock !== 0);
@@ -45,6 +49,7 @@ export function OrderForm({
   const [added, setAdded] = useState(false);
   const [nameResult, setNameResult] = useState<NameCheckResult | null>(null);
   const [checking, setChecking] = useState(false);
+  const [confirm, setConfirm] = useState<{ fields: Record<string, string> } | null>(null);
   const cache = useRef(new Map<string, NameCheckResult>());
   const latest = useRef("");
 
@@ -87,6 +92,16 @@ export function OrderForm({
     }
     setErrors({});
     const clean = Object.fromEntries(res.values.map((v) => [v.key, v.value]));
+    if (goToCheckout && buy) {
+      if (!buy.signedIn) {
+        router.push(`/login?next=${encodeURIComponent(`/products/${product.slug}`)}`);
+        return;
+      }
+      if (buy.methods.length > 0) {
+        setConfirm({ fields: clean });
+        return;
+      }
+    }
     cart.add({ packageId: pkg.id, quantity, fields: clean, productName: product.name, packageName: pkg.name, productSlug: product.slug });
     if (goToCheckout) router.push("/checkout");
     else {
@@ -228,6 +243,22 @@ export function OrderForm({
         </div>
       </section>
       <p className="sr-only" aria-live="polite">{added ? "Added to cart" : ""}</p>
+      {buy && !buy.signedIn && <p className="-mt-4 text-center text-xs text-faint sm:text-right">Sign in (Google or email) to buy. Your details come from your account.</p>}
+      {confirm && pkg && buy && (
+        <BuyDialog
+          onClose={() => setConfirm(null)}
+          item={{ packageId: pkg.id, quantity, fields: confirm.fields }}
+          packageName={pkg.name}
+          quantity={quantity}
+          totalPaisa={pkg.pricePaisa * quantity}
+          details={fields.filter((f) => confirm.fields[f.key]).map((f) => ({ label: f.label, value: confirm.fields[f.key]! }))}
+          playerName={nameResult?.ok && lookupKey ? nameResult.playerName : null}
+          nameCheck={nameCheck}
+          methods={buy.methods}
+          walletPaisa={buy.walletPaisa}
+          delivery={buy.delivery}
+        />
+      )}
     </form>
   );
 }

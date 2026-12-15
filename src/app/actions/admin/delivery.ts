@@ -3,7 +3,8 @@ import { adminAction, AdminError, bool, str } from "@/server/admin-action";
 import { PERMISSIONS } from "@/server/auth/permissions";
 import { db } from "@/server/db";
 import { audit } from "@/server/audit";
-import { retrySupplierOrder, startAutoDelivery, syncSupplierOrder } from "@/server/fulfillment/auto-delivery";
+import { retrySupplierOrder, startAutoDelivery, switchOrderToAutoDelivery, syncSupplierOrder } from "@/server/fulfillment/auto-delivery";
+import { OrderError } from "@/server/orders/service";
 import { BOTUWA_PROVIDER_ID, BotuwaError, NAME_CHECK_OPTIONS } from "@/server/fulfillment/botuwa";
 import type { FormState } from "@/lib/validation";
 
@@ -54,6 +55,20 @@ export async function sendAutoDeliveryAction(_: FormState, fd: FormData) {
     const res = await startAutoDelivery(orderId, { actorId: user.id }).catch(botuwaMessage);
     if (res.sent === 0 && res.problems.length) throw new AdminError(res.problems.join(" "));
     if (res.sent === 0) return "Nothing to send: every automatic item was already sent.";
+    return `Sent ${res.sent} top-up(s) to Botuwa.${res.problems.length ? ` Not sent: ${res.problems.join(" ")}` : ""}`;
+  });
+}
+
+/** A paid order placed while its product was still manual: deliver it through Botuwa instead of by hand. */
+export async function switchOrderToAutoDeliveryAction(_: FormState, fd: FormData) {
+  return adminAction(PERMISSIONS.ORDERS_MANAGE, async (user) => {
+    const orderId = str(fd, "orderId");
+    if (!orderId) throw new AdminError("Missing order.");
+    const res = await switchOrderToAutoDelivery(orderId, user.id).catch((err) => {
+      if (err instanceof OrderError) throw new AdminError(err.message);
+      return botuwaMessage(err);
+    });
+    if (res.sent === 0 && res.problems.length) throw new AdminError(`Switched to automatic, but not sent: ${res.problems.join(" ")}`);
     return `Sent ${res.sent} top-up(s) to Botuwa.${res.problems.length ? ` Not sent: ${res.problems.join(" ")}` : ""}`;
   });
 }

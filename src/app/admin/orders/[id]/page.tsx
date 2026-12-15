@@ -16,8 +16,8 @@ import { formatNpr, paisaToNprString } from "@/lib/money";
 import { formatDateTime } from "@/lib/utils";
 import { CopyButton } from "@/components/admin/copy-button";
 import { SupplierOrderCard } from "@/components/admin/supplier-orders";
-import { sendAutoDeliveryAction } from "@/app/actions/admin/delivery";
-import { isAutoDeliveryItem } from "@/server/fulfillment/auto-delivery";
+import { sendAutoDeliveryAction, switchOrderToAutoDeliveryAction } from "@/app/actions/admin/delivery";
+import { isAutoDeliveryItem, isSwitchableToAutoItem } from "@/server/fulfillment/auto-delivery";
 
 export const metadata = { title: "Order" };
 
@@ -27,7 +27,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   const order = await db.order.findUnique({
     where: { id },
     include: {
-      items: { include: { product: { select: { fulfillmentProvider: true } } } },
+      items: { include: { product: { select: { fulfillmentProvider: true, fulfillmentMode: true } } } },
       supplierOrders: { orderBy: [{ orderItemId: "asc" }, { unitIndex: "asc" }, { attempt: "asc" }] },
       user: { select: { id: true, name: true } },
       payments: { orderBy: { createdAt: "desc" }, include: { screenshots: true, verifiedBy: { select: { name: true } } } },
@@ -87,6 +87,19 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
               {can(PERMISSIONS.REPORTS_VIEW) && <div className="flex justify-between text-xs text-faint"><dt>Product cost / est. margin</dt><dd>{formatNpr(cost)} / {formatNpr(order.totalPaisa - refunded - cost)}</dd></div>}
             </dl>
           </Panel>
+
+          {(status === "PAID" || status === "PROCESSING") && order.items.some(isSwitchableToAutoItem) && can(PERMISSIONS.ORDERS_MANAGE) && (
+            <Panel title="Deliver automatically instead?">
+              <p className="mb-3 text-sm text-muted">
+                This order was placed while {order.items.filter(isSwitchableToAutoItem).map((i) => i.productName).filter((n, idx, a) => a.indexOf(n) === idx).join(", ")} was still delivered manually.
+                That product is now set to <strong>Automatic via Botuwa</strong>, so you can send it to Botuwa instead of topping it up by hand.
+              </p>
+              <p className="mb-3 text-xs text-warning">Only do this if nobody has topped it up by hand yet — otherwise the player gets it twice.</p>
+              <ActionForm action={switchOrderToAutoDeliveryAction} submitLabel="Deliver automatically via Botuwa" confirm="Nobody has topped up this order by hand yet, and you want Botuwa to deliver it now?">
+                <input type="hidden" name="orderId" value={order.id} />
+              </ActionForm>
+            </Panel>
+          )}
 
           {order.items.some(isAutoDeliveryItem) && (
             <Panel title="Automatic delivery (Botuwa)">

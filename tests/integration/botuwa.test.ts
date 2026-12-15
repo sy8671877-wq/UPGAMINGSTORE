@@ -267,6 +267,43 @@ describe("Botuwa automatic delivery (real database, fake Botuwa)", () => {
     expect((await notesOf(order.id)).some((n) => n.includes("Botuwa is not set up"))).toBe(true);
   });
 
+  it("a paid order placed while the product was manual can be switched to automatic delivery once", async () => {
+    const category = await db.category.findFirstOrThrow();
+    const late = await db.product.create({
+      data: {
+        name: `BT Late switch ${tag}`, slug: `bt-late-switch-${tag}`, categoryId: category.id, status: "ACTIVE", fulfillmentMode: "MANUAL", fulfillmentProvider: "manual",
+        packages: { create: [{ name: "Late 25", pricePaisa: 3500, costPaisa: 2800, supplierProductCode: "UPFF25" }] },
+        inputFields: { create: [{ key: "player_id", label: "Player ID", type: "NUMBER", isRequired: true, sortOrder: 0 }] },
+      },
+      include: { packages: true },
+    });
+    ids.products.push(late.id);
+    const admin = await db.user.findFirstOrThrow({ where: { role: { name: { in: ["super_admin", "admin"] } } } }).catch(() => db.user.findFirstOrThrow());
+    const order = await paidOrder([{ packageId: late.packages[0]!.id, fields: { player_id: "12121212" } }]);
+    await dispatchFulfillment(order.id);
+    expect(await statusOf(order.id)).toBe("PAID"); // manual product: nothing sent
+
+    // Still manual: switching is refused.
+    await expect(ad.switchOrderToAutoDelivery(order.id, admin.id)).rejects.toThrow(/Automatic via Botuwa/);
+
+    await db.product.update({ where: { id: late.id }, data: { fulfillmentMode: "AUTOMATIC", fulfillmentProvider: "botuwa" } });
+    const res = await ad.switchOrderToAutoDelivery(order.id, admin.id);
+    expect(res).toMatchObject({ switched: 1, sent: 1 });
+    expect(await statusOf(order.id)).toBe("PROCESSING");
+    const [row] = await rowsOf(order.id);
+    expect(row).toMatchObject({ productCode: "UPFF25", playerId: "12121212" });
+    expect(createdKeys).toEqual([row!.externalRef]);
+    expect(await db.adminActivityLog.count({ where: { entityId: order.id, action: "fulfillment.switch_auto" } })).toBe(1);
+
+    // A second press does nothing.
+    await expect(ad.switchOrderToAutoDelivery(order.id, admin.id)).rejects.toThrow();
+    expect(createdKeys).toHaveLength(1);
+
+    deliver(row!.externalRef);
+    await syncAll(order.id);
+    expect(await statusOf(order.id)).toBe("COMPLETED");
+  });
+
   it("does not dispatch unpaid orders", async () => {
     const { order } = await createOrder({
       idempotencyKey: crypto.randomUUID(), userId: null, customerName: "Botuwa Test", customerEmail: `bt-${tag}@example.com`,

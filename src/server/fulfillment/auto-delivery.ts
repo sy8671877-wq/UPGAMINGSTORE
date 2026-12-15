@@ -101,6 +101,34 @@ export function isAutoDeliveryItem(item: { fulfillmentMode: string; product: { f
   return item.fulfillmentMode === "AUTOMATIC" && item.product.fulfillmentProvider === BOTUWA_PROVIDER_ID;
 }
 
+/** A manual line whose product is now set to "Automatic via Botuwa" (e.g. ordered before the switch). */
+export function isSwitchableToAutoItem(item: { fulfillmentMode: string; product: { fulfillmentProvider: string; fulfillmentMode: string } }) {
+  return item.fulfillmentMode === "MANUAL" && item.product.fulfillmentMode === "AUTOMATIC" && item.product.fulfillmentProvider === BOTUWA_PROVIDER_ID;
+}
+
+/**
+ * Admin-only: turns the manual lines of a paid order into automatic ones (their product has since been
+ * switched to Botuwa), then sends them. Staff must not have delivered them by hand already.
+ */
+export async function switchOrderToAutoDelivery(orderId: string, actorId: string): Promise<{ switched: number; sent: number; problems: string[] }> {
+  if (!getBotuwaConfig()) throw new OrderError("Botuwa is not set up on the server (BOTUWA_API_KEY).");
+  const order = await db.order.findUniqueOrThrow({ where: { id: orderId }, include: { items: { include: { product: true } } } });
+  if (order.status !== "PAID" && order.status !== "PROCESSING") throw new OrderError("Only Paid or Processing orders can be delivered automatically.");
+  const ids = order.items.filter(isSwitchableToAutoItem).map((i) => i.id);
+  if (ids.length === 0) throw new OrderError("No item in this order belongs to a product set to “Automatic via Botuwa”.");
+  await db.$transaction(async (tx) => {
+    const res = await tx.orderItem.updateMany({ where: { id: { in: ids }, orderId, fulfillmentMode: "MANUAL" }, data: { fulfillmentMode: "AUTOMATIC" } });
+    if (res.count === 0) throw new OrderError("These items were already switched.");
+    await systemNote(orderId, `${res.count} item(s) switched from manual to automatic delivery (Botuwa) by staff.`, "INTERNAL", tx);
+    await audit(
+      { actorId, action: "fulfillment.switch_auto", entityType: "Order", entityId: orderId, summary: `${order.orderNumber}: ${res.count} item(s) switched to automatic delivery`, metadata: { itemIds: ids } },
+      tx,
+    );
+  });
+  const res = await startAutoDelivery(orderId, { actorId });
+  return { switched: ids.length, ...res };
+}
+
 /**
  * Sends every not-yet-sent automatic unit of a paid order to Botuwa. Safe to call many times (each
  * unit is only ever created once). Called after payment confirmation and by the admin "Send now" button.

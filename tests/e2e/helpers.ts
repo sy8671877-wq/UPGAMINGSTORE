@@ -68,7 +68,7 @@ export async function submitPayment(page: Page, orderNumber: string, ref: string
   await page.setInputFiles("#screenshot", await makePng(ref));
   await page.fill("#transactionReference", ref);
   await page.getByRole("button", { name: "Submit payment proof" }).click();
-  await expect(page.getByRole("heading", { name: "Payment under review" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Checking your payment" })).toBeVisible();
 }
 
 export async function openAdminOrder(page: Page, orderNumber: string) {

@@ -34,7 +34,7 @@ test("registered customer: order → pay → admin verifies → delivered", asyn
   await expect(page.getByText("NPR 140").first()).toBeVisible();
   await submitPayment(page, orderNumber, "FP-TXN-" + Date.now());
   await page.reload();
-  await expect(page.getByText("Payment under review")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Checking your payment" })).toBeVisible();
   // A screenshot upload must NOT mark the order paid.
   await expect(page.getByText("Pending Verification").first()).toBeVisible();
 
@@ -69,7 +69,7 @@ test("registered customer: order → pay → admin verifies → delivered", asyn
 
   // Customer sees completion + delivery note, but never the internal note
   await page.goto(`/orders/${orderNumber}`);
-  await expect(page.getByText("Delivered. Enjoy your game!")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Delivered!" })).toBeVisible();
   await expect(page.getByText("115 diamonds delivered to 987654321. Enjoy!").first()).toBeVisible();
   await expect(page.getByText("batch 42")).toHaveCount(0);
   await page.goto("/account/orders");

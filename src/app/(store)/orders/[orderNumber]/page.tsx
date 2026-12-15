@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckCircle2, Clock, Copy, Lock, MessageSquare, Zap } from "lucide-react";
+import { CheckCircle2, Clock, Copy, Lock, MessageSquare } from "lucide-react";
 import { getCustomerOrder } from "@/server/orders/queries";
 import { canAccessOrder } from "@/server/orders/access";
 import { getCurrentUser } from "@/server/auth/session";
@@ -8,7 +8,7 @@ import { getSettings } from "@/server/settings";
 import { db } from "@/server/db";
 import { cancelOrderAction } from "@/app/actions/orders";
 import { OrderTimeline } from "@/components/store/order-timeline";
-import { AutoRefresh } from "@/components/store/auto-refresh";
+import { DeliveryStatus } from "@/components/store/delivery-status";
 import { PaymentForm } from "./payment-form";
 import { OnlinePayButton, OnlinePaymentWatcher } from "./online-payment";
 import { getGatewayAvailability } from "@/server/payments/gateway";
@@ -43,12 +43,11 @@ export default async function OrderPage({ params, searchParams }: Props) {
   }
 
   const methodSelect = { name: true, qrImageKey: true, accountName: true, accountId: true, instructions: true, isManual: true } as const;
-  const [settings, orderMethod, gateway, gatewayPayments, activeDeliveries] = await Promise.all([
+  const [settings, orderMethod, gateway, gatewayPayments] = await Promise.all([
     getSettings(),
     db.paymentMethod.findUnique({ where: { code: order.paymentMethod }, select: methodSelect }),
     getGatewayAvailability(),
     db.gatewayPayment.findMany({ where: { orderId: order.id }, orderBy: { createdAt: "desc" }, take: 5, select: { status: true, createdAt: true } }),
-    db.supplierOrder.count({ where: { orderId: order.id, superseded: false, status: { in: ["SUBMITTING", "QUEUED", "PROCESSING"] } } }),
   ]);
   // The manual QR is always offered as a fallback, even when the order was placed for online payment.
   const method =
@@ -126,15 +125,22 @@ export default async function OrderPage({ params, searchParams }: Props) {
         <StatusBadge status={order.status} />
       </div>
 
-      <Card className="mt-8">
-        <OrderTimeline status={order.status} />
-      </Card>
-
-      {activeDeliveries > 0 && (status === "PAID" || status === "PROCESSING") && (
-        <Card className="mt-6 border-neon/40">
-          <p className="flex items-center gap-2 font-semibold"><Zap className="size-4 text-neon-soft" /> Your top-up is being delivered automatically…</p>
-          <p className="mt-1 text-sm text-muted">This usually takes under a minute. This page updates by itself.</p>
-          <AutoRefresh seconds={5} maxMinutes={5} />
+      {["PENDING_VERIFICATION", "PAID", "PROCESSING", "COMPLETED"].includes(status) ? (
+        <div className="mt-8">
+          <DeliveryStatus
+            status={status}
+            automatic={order.items.length > 0 && order.items.every((i) => i.fulfillmentMode === "AUTOMATIC")}
+            deliveringSince={[...order.statusHistory].reverse().find((h) => h.toStatus === "PAID")?.createdAt ?? null}
+            completedAt={order.completedAt}
+            deliveryNote={order.deliveryNote}
+            items={order.items}
+            paymentRef={order.payments[0]?.transactionReference ?? null}
+            supportHours={settings.contact.supportHours}
+          />
+        </div>
+      ) : (
+        <Card className="mt-8">
+          <OrderTimeline status={order.status} />
         </Card>
       )}
 
@@ -175,12 +181,6 @@ export default async function OrderPage({ params, searchParams }: Props) {
               ) : !gateway ? (
                 <p className="mt-4 text-sm text-muted">Payment options are being updated. Please contact support to complete your order.</p>
               ) : null}
-            </Card>
-          )}
-          {status === "PENDING_VERIFICATION" && (
-            <Card>
-              <h2 className="text-lg font-semibold">Payment under review</h2>
-              <p className="mt-2 text-sm text-muted">We received your payment proof (ref <span className="font-mono text-fg">{order.payments[0]?.transactionReference}</span>). A team member will verify it manually — usually within minutes during support hours ({settings.contact.supportHours}).</p>
             </Card>
           )}
 

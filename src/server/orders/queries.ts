@@ -21,7 +21,7 @@ export async function getCustomerOrder(orderNumber: string) {
       deliveryNote: true,
       createdAt: true,
       completedAt: true,
-      items: { select: { id: true, productName: true, packageName: true, unitPricePaisa: true, quantity: true, lineTotalPaisa: true, fieldValues: true } },
+      items: { select: { id: true, productName: true, packageName: true, unitPricePaisa: true, quantity: true, lineTotalPaisa: true, fieldValues: true, fulfillmentMode: true } },
       statusHistory: { where: { customerVisible: true }, orderBy: { createdAt: "asc" }, select: { id: true, toStatus: true, note: true, createdAt: true } },
       notes: { where: { visibility: "CUSTOMER" }, orderBy: { createdAt: "desc" }, select: { id: true, body: true, createdAt: true } },
       payments: {

@@ -4,6 +4,7 @@ import { getSettings } from "@/server/settings";
 import { listCategories, listProducts } from "@/server/catalog/queries";
 import { getHomeContent } from "@/server/content/queries";
 import { ProductGrid } from "@/components/store/product-card";
+import { CategoryTabs } from "@/components/store/category-tabs";
 import { DynamicIcon } from "@/components/store/icon";
 import { ButtonLink } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/misc";
@@ -12,10 +13,10 @@ import { LogoMark } from "@/components/store/logo";
 import { getStorePaymentSummary } from "@/server/payments/summary";
 
 export default async function HomePage() {
-  const [settings, content, featured, popular, recent, categories, pay] = await Promise.all([
+  const [settings, content, allProducts, popular, recent, categories, pay] = await Promise.all([
     getSettings(),
     getHomeContent(),
-    listProducts({ featured: true, take: 8 }),
+    listProducts({ take: 120 }),
     listProducts({ popular: true, take: 8 }),
     listProducts({ sort: "newest", take: 4 }),
     listCategories(),
@@ -105,32 +106,11 @@ export default async function HomePage() {
       </section>
 
       <div className="container-x space-y-10 py-6 sm:space-y-24 sm:py-20">
-        {/* CATEGORIES */}
+        {/* SHOP BY CATEGORY: swipe the tabs, pick a game right here */}
         <section>
-          <SectionHeading eyebrow="Browse" title="Shop by category" action={<Link href="/categories" className="text-sm font-semibold text-neon-soft hover:text-fg">All categories →</Link>} />
-          <div className="grid grid-cols-4 gap-2 sm:gap-4">
-            {categories.map((c) => (
-              <Link
-                key={c.id}
-                href={`/categories/${c.slug}`}
-                className="group surface relative flex flex-col items-center overflow-hidden rounded-xl p-2 text-center transition hover:border-neon/50 hover:shadow-glow sm:items-start sm:rounded-[var(--radius-card)] sm:p-5 sm:text-left"
-              >
-                <div className="absolute -right-6 -top-6 size-24 rounded-full bg-neon/10 blur-2xl transition group-hover:bg-neon/25" />
-                <DynamicIcon name={c.icon} className="size-6 text-neon-soft sm:size-7" />
-                <h3 className="mt-1.5 line-clamp-2 font-display text-[11px] font-semibold leading-tight sm:mt-4 sm:text-lg">{c.name}</h3>
-                <p className="mt-1 hidden text-xs text-faint sm:block">{c._count.products} {c._count.products === 1 ? "product" : "products"}</p>
-              </Link>
-            ))}
-          </div>
+          <SectionHeading eyebrow="Browse" title="Shop by category" action={<Link href="/games" className="text-sm font-semibold text-neon-soft hover:text-fg">All games →</Link>} />
+          <CategoryTabs categories={categories.map((c) => ({ slug: c.slug, name: c.name, icon: c.icon }))} products={allProducts} />
         </section>
-
-        {/* FEATURED */}
-        {featured.length > 0 && (
-          <section>
-            <SectionHeading eyebrow="Featured" title={<>Top picks <span className="neon-text">this week</span></>} action={<Link href="/games" className="text-sm font-semibold text-neon-soft hover:text-fg">View all games →</Link>} />
-            <ProductGrid products={featured} />
-          </section>
-        )}
 
         {/* SPECIAL OFFERS */}
         {content.promotions.length > 0 && (

@@ -155,10 +155,10 @@ export function OrderForm({
   if (!packages.length) return <p className="surface p-6 text-muted">No packages are available right now. Please check back soon.</p>;
 
   // The main button says what to do next, so nobody has to guess why nothing happens.
-  const buyLabel = !pkg
-    ? "Choose a package"
-    : missing
-      ? `Enter ${missing.label}`
+  const buyLabel = missing
+    ? `Enter ${missing.label}`
+    : !pkg
+      ? "Choose a package"
       : checking
         ? "Checking ID…"
         : wrongId
@@ -169,57 +169,9 @@ export function OrderForm({
 
   return (
     <form className="space-y-7 sm:space-y-8" onSubmit={(e) => { e.preventDefault(); void submit(true); }} noValidate>
-      <Step n={1} title="Choose a package">
-        <div role="radiogroup" aria-label="Package" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-          {packages.map((p) => {
-            const out = p.stock === 0;
-            const active = p.id === packageId;
-            return (
-              <button
-                type="button"
-                role="radio"
-                aria-checked={active}
-                key={p.id}
-                disabled={out}
-                onClick={() => { setPackageId(p.id); setQuantity(1); setErrors({}); }}
-                className={cn(
-                  "relative rounded-xl border p-3.5 text-left transition",
-                  active ? "border-neon bg-neon/10 shadow-glow-sm" : "border-line bg-coal-2 hover:border-line-strong",
-                  out && "cursor-not-allowed opacity-45",
-                )}
-              >
-                {active && <Check className="absolute right-2.5 top-2.5 size-4 text-neon-soft" />}
-                <span className="block pr-5 text-sm font-semibold leading-snug">{p.name}</span>
-                <span className="mt-2 block font-display text-base font-bold">{formatNpr(p.pricePaisa)}</span>
-                {p.compareAtPaisa && p.compareAtPaisa > p.pricePaisa && <span className="text-xs text-faint line-through">{formatNpr(p.compareAtPaisa)}</span>}
-                {out ? (
-                  <span className="mt-1 block text-[11px] font-semibold text-danger">Out of stock</span>
-                ) : p.stock !== null && p.stock <= 5 ? (
-                  <span className="mt-1 block text-[11px] font-semibold text-warning">Only {p.stock} left</span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-        {errors._package && <p className="mt-2 text-xs text-danger">{errors._package}</p>}
-        {pkg && maxQty > 1 && (
-          <div className="mt-3 flex items-center justify-between rounded-xl border border-line bg-coal-2 px-3 py-2 text-sm">
-            <span className="text-muted">How many?</span>
-            <div className="flex items-center" aria-label="Quantity">
-              <button type="button" className="grid size-9 place-items-center text-muted hover:text-fg disabled:opacity-30" onClick={() => setQuantity((q) => Math.max(1, q - 1))} disabled={quantity <= 1} aria-label="Decrease quantity">
-                <Minus className="size-4" />
-              </button>
-              <span className="w-8 text-center font-semibold" aria-live="polite">{quantity}</span>
-              <button type="button" className="grid size-9 place-items-center text-muted hover:text-fg disabled:opacity-30" onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))} disabled={quantity >= maxQty} aria-label="Increase quantity">
-                <Plus className="size-4" />
-              </button>
-            </div>
-          </div>
-        )}
-      </Step>
-
+      {/* Who it is for comes first, then what to buy. */}
       {fields.length > 0 && (
-        <Step n={2} title={fields.length === 1 || (nameCheckNeedsZone && fields.length === 2) ? `Enter your ${nameCheckNeedsZone ? "User ID and Zone ID" : fields[0]!.label}` : "Enter your account details"}>
+        <Step n={1} title={fields.length === 1 || (nameCheckNeedsZone && fields.length === 2) ? `Enter your ${nameCheckNeedsZone ? "User ID and Zone ID" : fields[0]!.label}` : "Enter your account details"}>
           {instructions.length > 0 && (
             <div className="mb-4 flex gap-2.5 rounded-xl border border-info/25 bg-info/5 p-3 text-xs text-muted sm:text-sm">
               <Info className="mt-0.5 size-4 shrink-0 text-info" />
@@ -296,6 +248,55 @@ export function OrderForm({
         </Step>
       )}
 
+      <Step n={fields.length > 0 ? 2 : 1} title="Choose a package">
+        <div role="radiogroup" aria-label="Package" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          {packages.map((p) => {
+            const out = p.stock === 0;
+            const active = p.id === packageId;
+            return (
+              <button
+                type="button"
+                role="radio"
+                aria-checked={active}
+                key={p.id}
+                disabled={out}
+                onClick={() => { setPackageId(p.id); setQuantity(1); setErrors({}); }}
+                className={cn(
+                  "relative rounded-xl border p-3.5 text-left transition",
+                  active ? "border-neon bg-neon/10 shadow-glow-sm" : "border-line bg-coal-2 hover:border-line-strong",
+                  out && "cursor-not-allowed opacity-45",
+                )}
+              >
+                {active && <Check className="absolute right-2.5 top-2.5 size-4 text-neon-soft" />}
+                <span className="block pr-5 text-sm font-semibold leading-snug">{p.name}</span>
+                <span className="mt-2 block font-display text-base font-bold">{formatNpr(p.pricePaisa)}</span>
+                {p.compareAtPaisa && p.compareAtPaisa > p.pricePaisa && <span className="text-xs text-faint line-through">{formatNpr(p.compareAtPaisa)}</span>}
+                {out ? (
+                  <span className="mt-1 block text-[11px] font-semibold text-danger">Out of stock</span>
+                ) : p.stock !== null && p.stock <= 5 ? (
+                  <span className="mt-1 block text-[11px] font-semibold text-warning">Only {p.stock} left</span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+        {errors._package && <p className="mt-2 text-xs text-danger">{errors._package}</p>}
+        {pkg && maxQty > 1 && (
+          <div className="mt-3 flex items-center justify-between rounded-xl border border-line bg-coal-2 px-3 py-2 text-sm">
+            <span className="text-muted">How many?</span>
+            <div className="flex items-center" aria-label="Quantity">
+              <button type="button" className="grid size-9 place-items-center text-muted hover:text-fg disabled:opacity-30" onClick={() => setQuantity((q) => Math.max(1, q - 1))} disabled={quantity <= 1} aria-label="Decrease quantity">
+                <Minus className="size-4" />
+              </button>
+              <span className="w-8 text-center font-semibold" aria-live="polite">{quantity}</span>
+              <button type="button" className="grid size-9 place-items-center text-muted hover:text-fg disabled:opacity-30" onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))} disabled={quantity >= maxQty} aria-label="Increase quantity">
+                <Plus className="size-4" />
+              </button>
+            </div>
+          </div>
+        )}
+      </Step>
+
       {/* Phones: a bar fixed to the bottom of the screen, always in reach. Wider screens: an ordinary row. */}
       <div className="h-24 sm:hidden" aria-hidden />
       <section className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-coal/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:static sm:z-auto sm:rounded-[var(--radius-card)] sm:border sm:bg-coal-2 sm:p-5">
@@ -314,7 +315,7 @@ export function OrderForm({
             </Button>
           </div>
         </div>
-        {buy && !buy.signedIn && <p className="mt-2 text-center text-[11px] text-faint sm:text-right">Sign in with Google or email. Your contact details come from your account.</p>}
+        {buy && !buy.signedIn && <p className="mt-2 hidden text-right text-xs text-faint sm:block">Sign in with Google or email. Your contact details come from your account.</p>}
       </section>
       <p className="sr-only" aria-live="polite">{added ? "Added to cart" : ""}</p>
       {confirm && pkg && buy && (

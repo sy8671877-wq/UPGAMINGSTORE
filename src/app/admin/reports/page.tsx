@@ -55,6 +55,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <StatCard label="Net profit (est.)" value={formatNpr(summary.netProfit)} hint="Revenue − cost − refunds − expenses" tone={summary.netProfit >= 0 ? "neon" : "danger"} />
         <StatCard label="Pending (not revenue)" value={formatNpr(summary.pendingAmount)} hint={`${summary.pendingCount} unpaid / unverified orders`} tone="warning" />
       </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard label="Wallet: money added" value={formatNpr(summary.wallet.added)} hint="Top-ups paid in this period (not revenue)" />
+        <StatCard label="Wallet: spent on orders" value={formatNpr(summary.wallet.spent)} hint="Already counted in revenue above" />
+        <StatCard label="Wallet: refunds & adjustments" value={formatNpr(summary.wallet.refundedToWallet + summary.wallet.adjustments - summary.wallet.topupRefunds)} hint={`Refunded in ${formatNpr(summary.wallet.refundedToWallet)} · top-ups refunded out ${formatNpr(summary.wallet.topupRefunds)} · adjustments ${formatNpr(summary.wallet.adjustments)}`} />
+        <StatCard label="Wallet balances owed now" value={formatNpr(summary.wallet.owedNow)} hint={`${summary.wallet.holders} customers hold a balance. Keep at least this much available.`} tone="warning" />
+      </div>
       <p className="text-xs text-faint">Profit figures are estimates: they use the purchase cost recorded on each package at the time of the order, and count costs of refunded orders as spent.</p>
 
       <Panel title={`Sales — ${g === "day" ? "daily" : g === "week" ? "weekly" : "monthly"}`} actions={<a href={exp("series")} className="flex items-center gap-1 text-xs text-neon-soft"><Download className="size-3.5" /> CSV</a>}>

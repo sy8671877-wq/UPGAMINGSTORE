@@ -1,6 +1,7 @@
 import "server-only";
 import { syncActiveSupplierOrders } from "./fulfillment/auto-delivery";
 import { syncRecentGatewayPayments } from "./payments/gateway";
+import { creditPaidTopups } from "./wallet/service";
 
 /**
  * A small in-process loop (started from src/instrumentation.ts) that follows work happening at other
@@ -21,6 +22,7 @@ export function startBackgroundSync() {
     try {
       await syncRecentGatewayPayments();
       await syncActiveSupplierOrders();
+      await creditPaidTopups();
     } catch (err) {
       console.error("[background-sync] failed", err instanceof Error ? err.message : err);
     } finally {

@@ -51,7 +51,8 @@ export async function createOrder(input: CreateOrderInput) {
 
   const method = await db.paymentMethod.findUnique({ where: { code: input.paymentMethod } });
   if (!method || !method.isActive) throw new OrderError("Please choose an available payment method.");
-  if (!method.isManual && !(await isGatewayMethodUsable(method.provider))) throw new OrderError("Online payment is not available right now. Please choose another payment method.");
+  if (method.provider === "wallet" && !input.userId) throw new OrderError("Sign in to pay from your wallet.");
+  if (!method.isManual && method.provider !== "wallet" && !(await isGatewayMethodUsable(method.provider))) throw new OrderError("Online payment is not available right now. Please choose another payment method.");
 
   try {
     const order = await db.$transaction(
@@ -154,7 +155,7 @@ export async function createOrder(input: CreateOrderInput) {
   }
 }
 
-async function uniqueOrderNumber(tx: Tx): Promise<string> {
+export async function uniqueOrderNumber(tx: Tx): Promise<string> {
   for (let i = 0; i < 5; i++) {
     const n = generateOrderNumber();
     if (!(await tx.order.findUnique({ where: { orderNumber: n }, select: { id: true } }))) return n;
@@ -234,6 +235,9 @@ export async function adminUpdateOrderStatus(args: {
   }
   const order = await db.order.findUniqueOrThrow({ where: { id: args.orderId } });
   const from = order.status as OrderStatusValue;
+  if (order.kind === "WALLET_TOPUP" && args.to !== "CANCELLED") {
+    throw new OrderError("Wallet top-ups complete by themselves once the payment is confirmed (the money is added to the wallet then).");
+  }
   if (args.to === "PAID" && from !== "PROCESSING") {
     throw new OrderError("Orders become Paid only through payment approval.");
   }
@@ -311,6 +315,9 @@ export async function recordRefund(args: {
   reason: string;
 }) {
   if (!Number.isInteger(args.amountPaisa) || args.amountPaisa <= 0) throw new OrderError("Refund amount must be positive.");
+  // Loaded lazily to avoid a circular import (the wallet module uses this one).
+  const { applyWalletChange } = await import("../wallet/service");
+  const toWallet = args.method === "wallet";
   const result = await db.$transaction(async (tx) => {
     const order = await tx.order.findUniqueOrThrow({ where: { id: args.orderId }, include: { refunds: true } });
     const status = order.status as OrderStatusValue;
@@ -329,12 +336,37 @@ export async function recordRefund(args: {
         processedById: args.actorId,
       },
     });
+    if (order.kind === "WALLET_TOPUP") {
+      // The customer gets their top-up money back outside the site: take it out of the wallet first.
+      if (toWallet) throw new OrderError("A wallet top-up cannot be refunded to the wallet. Return the money by bank/wallet transfer instead.");
+      if (!order.userId) throw new OrderError("This top-up has no customer account.");
+      await applyWalletChange(tx, {
+        userId: order.userId,
+        amountPaisa: -args.amountPaisa,
+        type: "TOPUP_REFUND",
+        key: `topup-refund:${refund.id}`,
+        orderId: order.id,
+        note: `Top-up ${order.orderNumber} refunded (${args.method})`,
+        actorId: args.actorId,
+      });
+    } else if (toWallet) {
+      if (!order.userId) throw new OrderError("Guest orders cannot be refunded to a wallet (no customer account). Refund by bank/wallet transfer.");
+      await applyWalletChange(tx, {
+        userId: order.userId,
+        amountPaisa: args.amountPaisa,
+        type: "REFUND",
+        key: `refund:${refund.id}`,
+        orderId: order.id,
+        note: `Refund for ${order.orderNumber}: ${args.reason}`,
+        actorId: args.actorId,
+      });
+    }
     const full = already + args.amountPaisa === order.totalPaisa;
     if (full) {
-      await transitionOrder(tx, { orderId: order.id, from: status, to: "REFUNDED", actorId: args.actorId, note: "Order refunded", customerVisible: true });
+      await transitionOrder(tx, { orderId: order.id, from: status, to: "REFUNDED", actorId: args.actorId, note: toWallet ? "Order refunded to your wallet" : "Order refunded", customerVisible: true });
     } else {
       await tx.orderStatusHistory.create({
-        data: { orderId: order.id, fromStatus: status, toStatus: status, note: "Partial refund recorded", customerVisible: true, actorId: args.actorId },
+        data: { orderId: order.id, fromStatus: status, toStatus: status, note: toWallet ? "Partial refund added to your wallet" : "Partial refund recorded", customerVisible: true, actorId: args.actorId },
       });
     }
     await audit(

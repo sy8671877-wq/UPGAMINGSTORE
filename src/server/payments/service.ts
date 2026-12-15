@@ -9,6 +9,7 @@ import { getFulfillmentProvider } from "../fulfillment/provider";
 import { getPaymentProvider } from "./provider";
 import type { FieldValue } from "@/domain/input-fields";
 import { isAutoDeliveryItem, startAutoDelivery } from "../fulfillment/auto-delivery";
+import { creditWalletTopup } from "../wallet/service";
 
 /**
  * Customer submits proof of a manual (QR) payment. This NEVER marks the order paid:
@@ -166,6 +167,16 @@ export async function rejectPayment(args: { paymentId: string; actorId: string; 
  * nothing and staff deliver by hand. AUTOMATIC products would be submitted to a supplier here.
  */
 export async function dispatchFulfillment(orderId: string) {
+  // Wallet top-ups: credit the customer's wallet (nothing to deliver).
+  const kind = (await db.order.findUnique({ where: { id: orderId }, select: { kind: true } }))?.kind;
+  if (kind === "WALLET_TOPUP") {
+    try {
+      await creditWalletTopup(orderId);
+    } catch (err) {
+      console.error("[wallet] crediting top-up failed (the background check retries)", err);
+    }
+    return;
+  }
   // Botuwa auto top-ups (tracked per unit, see fulfillment/auto-delivery.ts).
   try {
     await startAutoDelivery(orderId);

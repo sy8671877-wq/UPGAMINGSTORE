@@ -8,6 +8,7 @@ export async function getCustomerOrder(orderNumber: string) {
     select: {
       id: true,
       userId: true,
+      kind: true,
       orderNumber: true,
       status: true,
       customerName: true,

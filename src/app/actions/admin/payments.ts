@@ -35,7 +35,7 @@ export async function savePaymentMethodAction(_: FormState, fd: FormData) {
       await audit({ actorId: user.id, action: "payment_method.update", entityType: "PaymentMethod", entityId: id, summary: `Updated payment method ${data.name}${qrImageKey ? " (new QR uploaded)" : ""}` });
     } else {
       const provider = str(fd, "provider") || "manual_qr";
-      if (!getPaymentProvider(provider)) throw new AdminError("Unknown payment provider.");
+      if (!getPaymentProvider(provider) || provider === "wallet") throw new AdminError("Unknown payment provider.");
       const code = slugify(str(fd, "code") || name).replace(/-/g, "_");
       const created = await db.paymentMethod.create({ data: { ...data, code, provider, isManual: true, qrImageKey: qrImageKey ?? null } });
       await audit({ actorId: user.id, action: "payment_method.create", entityType: "PaymentMethod", entityId: created.id, summary: `Created payment method ${data.name}` });

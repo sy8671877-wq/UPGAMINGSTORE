@@ -11,10 +11,11 @@ export const metadata = { title: "My Account" };
 
 export default async function AccountPage() {
   const user = await requireUser();
-  const [recent, counts, spent] = await Promise.all([
+  const [recent, counts, spent, me] = await Promise.all([
     db.order.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 5, include: { items: { select: { productName: true, packageName: true, quantity: true } } } }),
     db.order.groupBy({ by: ["status"], where: { userId: user.id }, _count: true }),
-    db.order.aggregate({ where: { userId: user.id, paymentVerifiedAt: { not: null } }, _sum: { totalPaisa: true } }),
+    db.order.aggregate({ where: { userId: user.id, kind: "PURCHASE", paymentVerifiedAt: { not: null } }, _sum: { totalPaisa: true } }),
+    db.user.findUniqueOrThrow({ where: { id: user.id }, select: { walletBalancePaisa: true } }),
   ]);
   const count = (s: string[]) => counts.filter((c) => s.includes(c.status)).reduce((a, c) => a + c._count, 0);
   const stats = [
@@ -22,10 +23,11 @@ export default async function AccountPage() {
     ["Awaiting payment / verification", String(count(["PENDING_PAYMENT", "PENDING_VERIFICATION"]))],
     ["In delivery", String(count(["PAID", "PROCESSING"]))],
     ["Total spent", formatNpr(spent._sum.totalPaisa ?? 0)],
+    ["Wallet balance", formatNpr(me.walletBalancePaisa)],
   ];
   return (
     <div className="space-y-8">
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         {stats.map(([l, v]) => (
           <div key={l} className="surface p-4">
             <p className="text-xs text-faint">{l}</p>

@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Package, UserCog } from "lucide-react";
+import { LayoutDashboard, Package, UserCog, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const ITEMS = [
   { href: "/account", label: "Dashboard", icon: LayoutDashboard },
   { href: "/account/orders", label: "My orders", icon: Package },
+  { href: "/account/wallet", label: "Wallet", icon: Wallet },
   { href: "/account/profile", label: "Profile & security", icon: UserCog },
 ];
 

@@ -9,6 +9,8 @@ import { db } from "@/server/db";
 import { cancelOrderAction } from "@/app/actions/orders";
 import { OrderTimeline } from "@/components/store/order-timeline";
 import { DeliveryStatus } from "@/components/store/delivery-status";
+import { PayFromWallet } from "@/components/store/wallet-forms";
+import { isWalletEnabled } from "@/server/wallet/service";
 import { PaymentForm } from "./payment-form";
 import { OnlinePayButton, OnlinePaymentWatcher } from "./online-payment";
 import { getGatewayAvailability } from "@/server/payments/gateway";
@@ -43,11 +45,16 @@ export default async function OrderPage({ params, searchParams }: Props) {
   }
 
   const methodSelect = { name: true, qrImageKey: true, accountName: true, accountId: true, instructions: true, isManual: true } as const;
-  const [settings, orderMethod, gateway, gatewayPayments] = await Promise.all([
+  const isTopup = order.kind === "WALLET_TOPUP";
+  const walletEligible = !isTopup && order.status === "PENDING_PAYMENT" && !!user && order.userId === user.id;
+  const [settings, orderMethod, gateway, gatewayPayments, wallet] = await Promise.all([
     getSettings(),
     db.paymentMethod.findUnique({ where: { code: order.paymentMethod }, select: methodSelect }),
     getGatewayAvailability(),
     db.gatewayPayment.findMany({ where: { orderId: order.id }, orderBy: { createdAt: "desc" }, take: 5, select: { status: true, createdAt: true } }),
+    walletEligible && user
+      ? isWalletEnabled().then(async (on) => (on ? db.user.findUniqueOrThrow({ where: { id: user.id }, select: { walletBalancePaisa: true } }) : null))
+      : null,
   ]);
   // The manual QR is always offered as a fallback, even when the order was placed for online payment.
   const method =
@@ -108,9 +115,16 @@ export default async function OrderPage({ params, searchParams }: Props) {
         <div className="mb-8 flex items-start gap-4 rounded-[var(--radius-card)] border border-success/30 bg-success/5 p-5 sm:p-6">
           <CheckCircle2 className="size-7 shrink-0 text-success" />
           <div>
-            <h2 className="text-lg font-semibold">Order placed successfully!</h2>
+            <h2 className="text-lg font-semibold">{isTopup ? "Almost done: pay to add the money" : "Order placed successfully!"}</h2>
             <p className="mt-1 text-sm text-muted">
-              Your order number is <strong className="font-mono text-fg">{order.orderNumber}</strong>. Save it to track your order. Complete your payment below to continue.
+              {isTopup ? (
+                <>Pay <strong className="text-fg">{formatNpr(order.totalPaisa)}</strong> below. It is added to your wallet as soon as the payment is confirmed.</>
+              ) : (
+                <>
+                  Your order number is <strong className="font-mono text-fg">{order.orderNumber}</strong>. Save it to track your order.{" "}
+                  {status === "PENDING_PAYMENT" ? "Complete your payment below to continue." : "It is paid, and delivery has started."}
+                </>
+              )}
             </p>
           </div>
         </div>
@@ -118,7 +132,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
 
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="eyebrow mb-2">Order</p>
+          <p className="eyebrow mb-2">{isTopup ? "Wallet top-up" : "Order"}</p>
           <h1 className="font-mono text-2xl font-bold sm:text-3xl">{order.orderNumber}</h1>
           <p className="mt-1 text-sm text-faint">Placed {formatDateTime(order.createdAt)}</p>
         </div>
@@ -129,6 +143,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
         <div className="mt-8">
           <DeliveryStatus
             status={status}
+            topup={isTopup ? { amountPaisa: order.totalPaisa } : null}
             automatic={order.items.length > 0 && order.items.every((i) => i.fulfillmentMode === "AUTOMATIC")}
             deliveringSince={[...order.statusHistory].reverse().find((h) => h.toStatus === "PAID")?.createdAt ?? null}
             completedAt={order.completedAt}
@@ -149,6 +164,12 @@ export default async function OrderPage({ params, searchParams }: Props) {
           {status === "PENDING_PAYMENT" && (
             <Card className="border-neon/40 shadow-glow">
               <h2 className="text-xl font-semibold">Complete your payment</h2>
+              {wallet && (
+                <div className="mt-5">
+                  <PayFromWallet orderNumber={order.orderNumber} totalPaisa={order.totalPaisa} balancePaisa={wallet.walletBalancePaisa} />
+                  <p className="mt-5 text-xs uppercase tracking-widest text-faint">Or pay another way</p>
+                </div>
+              )}
               {gateway && (
                 <div className="mt-5 space-y-4">
                   <div className="rounded-xl border border-line bg-coal-2 p-4">
@@ -215,8 +236,14 @@ export default async function OrderPage({ params, searchParams }: Props) {
 
         <aside className="space-y-6">
           <Card>
-            <h2 className="text-lg font-semibold">Items</h2>
+            <h2 className="text-lg font-semibold">{isTopup ? "Top-up" : "Items"}</h2>
             <ul className="mt-4 space-y-4">
+              {isTopup && (
+                <li className="flex justify-between gap-3 text-sm">
+                  <span className="font-medium">Add money to UP Wallet</span>
+                  <span className="font-semibold">{formatNpr(order.totalPaisa)}</span>
+                </li>
+              )}
               {order.items.map((i) => (
                 <li key={i.id} className="text-sm">
                   <div className="flex justify-between gap-3">

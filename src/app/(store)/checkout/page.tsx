@@ -12,11 +12,15 @@ export default async function CheckoutPage() {
   const [user, settings, methods] = await Promise.all([
     getCurrentUser(),
     getSettings(),
-    db.paymentMethod.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { code: true, name: true, instructions: true, isManual: true } }),
+    db.paymentMethod.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { code: true, name: true, instructions: true, isManual: true, provider: true } }),
   ]);
+  const walletBalancePaisa = user ? (await db.user.findUniqueOrThrow({ where: { id: user.id }, select: { walletBalancePaisa: true } })).walletBalancePaisa : 0;
   // Online payment is offered only when the server has working gateway keys.
   const gatewayReady = getApiNepalConfig() !== null;
-  const usable = methods.filter((m) => m.isManual || gatewayReady).map(({ code, name, instructions }) => ({ code, name, instructions }));
+  // The wallet is offered to signed-in customers only.
+  const usable = methods
+    .filter((m) => (m.provider === "wallet" ? !!user : m.isManual || gatewayReady))
+    .map(({ code, name, instructions, provider }) => ({ code, name, instructions, isWallet: provider === "wallet" }));
   return (
     <div className="container-x py-10 sm:py-14">
       <p className="eyebrow mb-2">Almost there</p>
@@ -34,6 +38,7 @@ export default async function CheckoutPage() {
         <CheckoutForm
           user={user ? { name: user.name, email: user.email, phone: user.phone ?? "" } : null}
           methods={usable}
+          walletBalancePaisa={walletBalancePaisa}
           orderInstructions={settings.checkout.orderInstructions}
         />
       )}

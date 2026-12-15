@@ -5,6 +5,7 @@ export const PERMISSIONS = {
   ORDERS_MANAGE: "orders.manage",
   PAYMENTS_VERIFY: "payments.verify",
   REFUNDS_MANAGE: "refunds.manage",
+  WALLET_MANAGE: "wallet.manage",
   PRODUCTS_MANAGE: "products.manage",
   COUPONS_MANAGE: "coupons.manage",
   CUSTOMERS_VIEW: "customers.view",

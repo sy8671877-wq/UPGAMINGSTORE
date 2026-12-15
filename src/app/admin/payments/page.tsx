@@ -142,7 +142,24 @@ export default async function PaymentsPage() {
                 </div>
               </Panel>
             ))}
-            {methods.filter((m) => m.provider !== "apinepal").map((m) => (
+            {methods.filter((m) => m.provider === "wallet").map((m) => (
+              <Panel key={m.id} className="lg:col-span-2" title={<span className="flex items-center gap-2">{m.name} <Badge tone={m.isActive ? "success" : "neutral"}>{m.isActive ? "Active" : "Disabled"}</Badge></span>}>
+                <div className="grid gap-6 lg:grid-cols-2">
+                  <div className="space-y-2 text-sm text-muted">
+                    <p>Signed-in customers add money to their <strong className="text-fg">wallet</strong> (paid online or by QR, verified like any order) and then pay orders from it instantly.</p>
+                    <p>Top-ups are not revenue until the money is spent. Refunds can go back into the wallet. Adjust a customer&apos;s balance from their page in Customers.</p>
+                    <p className="text-xs text-faint">Turning it off stops new top-ups and wallet payments. Existing balances stay and are kept safe.</p>
+                  </div>
+                  <ActionForm action={savePaymentMethodAction}>
+                    <input type="hidden" name="id" value={m.id} />
+                    <F label="Display name" name="name" defaultValue={m.name} required />
+                    <F label="Text shown at checkout" name="instructions" type="textarea" rows={2} defaultValue={m.instructions} />
+                    <div className="flex items-center gap-6"><Check name="isActive" label="Offer the wallet to customers" defaultChecked={m.isActive} /><F label="Sort" name="sortOrder" type="number" defaultValue={m.sortOrder} className="w-24" /></div>
+                  </ActionForm>
+                </div>
+              </Panel>
+            ))}
+            {methods.filter((m) => m.provider !== "apinepal" && m.provider !== "wallet").map((m) => (
               <Panel key={m.id} title={<span className="flex items-center gap-2">{m.name} <Badge tone={m.isActive ? "success" : "neutral"}>{m.isActive ? "Active" : "Disabled"}</Badge></span>}>
                 <div className="grid gap-4 sm:grid-cols-[140px_1fr]">
                   <div>

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Check, Loader2, Lock, QrCode, ShoppingCart, TicketPercent } from "lucide-react";
+import { AlertTriangle, Check, Loader2, Lock, QrCode, ShoppingCart, TicketPercent, Wallet } from "lucide-react";
 import { cart, useCart } from "@/components/store/cart-store";
 import { useQuote } from "@/components/store/use-quote";
 import { placeOrderAction } from "@/app/actions/checkout";
@@ -12,14 +12,25 @@ import { EmptyState } from "@/components/ui/misc";
 import { formatNpr } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
-type Method = { code: string; name: string; instructions: string | null };
+type Method = { code: string; name: string; instructions: string | null; isWallet?: boolean };
 
-export function CheckoutForm({ user, methods, orderInstructions }: { user: { name: string; email: string; phone: string } | null; methods: Method[]; orderInstructions: string }) {
+export function CheckoutForm({
+  user,
+  methods,
+  orderInstructions,
+  walletBalancePaisa = 0,
+}: {
+  user: { name: string; email: string; phone: string } | null;
+  methods: Method[];
+  orderInstructions: string;
+  walletBalancePaisa?: number;
+}) {
   const router = useRouter();
   const items = useCart();
   const [mounted, setMounted] = useState(false);
   const [form, setForm] = useState({ customerName: user?.name ?? "", customerEmail: user?.email ?? "", customerPhone: user?.phone ?? "", customerNote: "" });
-  const [method, setMethod] = useState(methods[0]?.code ?? "");
+  // Start with the wallet when it has money in it, otherwise the first non-wallet method.
+  const [method, setMethod] = useState((walletBalancePaisa > 0 ? methods.find((m) => m.isWallet) : methods.find((m) => !m.isWallet))?.code ?? methods[0]?.code ?? "");
   const [couponInput, setCouponInput] = useState("");
   const [coupon, setCoupon] = useState("");
   const [agree, setAgree] = useState(false);
@@ -35,6 +46,8 @@ export function CheckoutForm({ user, methods, orderInstructions }: { user: { nam
   }, []);
 
   const { quote, error: quoteError, loading } = useQuote(items, coupon, form.customerEmail);
+  const walletSelected = !!methods.find((m) => m.code === method)?.isWallet;
+  const walletShort = walletSelected && !!quote && quote.totalPaisa > walletBalancePaisa;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -101,10 +114,19 @@ export function CheckoutForm({ user, methods, orderInstructions }: { user: { nam
               {methods.map((m) => (
                 <label key={m.code} className={cn("flex cursor-pointer items-start gap-4 rounded-xl border p-4 transition", method === m.code ? "border-neon bg-neon/10" : "border-line bg-coal-2 hover:border-line-strong")}>
                   <input type="radio" name="paymentMethod" value={m.code} checked={method === m.code} onChange={() => setMethod(m.code)} className="sr-only" />
-                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-coal-3 text-neon-soft"><QrCode className="size-5" /></span>
+                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-coal-3 text-neon-soft">{m.isWallet ? <Wallet className="size-5" /> : <QrCode className="size-5" />}</span>
                   <span className="flex-1">
                     <span className="block font-semibold">{m.name}</span>
-                    <span className="mt-0.5 block text-sm text-muted">{m.instructions ?? "Pay by scanning the QR after placing your order."}</span>
+                    {m.isWallet ? (
+                      <span className="mt-0.5 block text-sm text-muted">
+                        Balance <strong className="text-fg">{formatNpr(walletBalancePaisa)}</strong> · paid instantly, no screenshot.
+                        {quote && quote.totalPaisa > walletBalancePaisa && (
+                          <> <Link href="/account/wallet" className="font-semibold text-neon-soft hover:text-fg">Add money →</Link></>
+                        )}
+                      </span>
+                    ) : (
+                      <span className="mt-0.5 block text-sm text-muted">{m.instructions ?? "Pay by scanning the QR after placing your order."}</span>
+                    )}
                   </span>
                   {method === m.code && <Check className="size-5 text-neon-soft" />}
                 </label>
@@ -112,7 +134,12 @@ export function CheckoutForm({ user, methods, orderInstructions }: { user: { nam
             </div>
           )}
           {errors.paymentMethod && <p className="mt-2 text-xs text-danger">{errors.paymentMethod}</p>}
-          <p className="mt-4 text-xs text-faint">You&apos;ll see the QR code and exact amount on the next page. Your order is confirmed only after our team verifies your payment.</p>
+          <p className="mt-4 text-xs text-faint">
+            {walletSelected
+              ? "The amount is taken from your wallet as soon as you place the order, and delivery starts right away."
+              : "You'll see the payment options and exact amount on the next page. Your order is confirmed once your payment is verified."}
+          </p>
+          {walletShort && <p className="mt-2 text-sm text-warning">Your wallet balance is not enough for this order. Add money or choose another payment method.</p>}
         </section>
       </div>
 
@@ -173,8 +200,8 @@ export function CheckoutForm({ user, methods, orderInstructions }: { user: { nam
 
         {message && <p role="alert" className="rounded-xl border border-danger/30 bg-danger/10 p-3 text-sm text-danger">{message}</p>}
 
-        <Button type="submit" size="lg" className="w-full" disabled={submitting || loading || !quote?.valid || (!!coupon && !quote?.coupon) || !method}>
-          {submitting ? <><Loader2 className="size-4 animate-spin" /> Placing order…</> : <><Lock className="size-4" /> Place order{quote ? ` · ${formatNpr(quote.totalPaisa)}` : ""}</>}
+        <Button type="submit" size="lg" className="w-full" disabled={submitting || loading || !quote?.valid || (!!coupon && !quote?.coupon) || !method || walletShort}>
+          {submitting ? <><Loader2 className="size-4 animate-spin" /> Placing order…</> : <><Lock className="size-4" /> {walletSelected ? "Pay from wallet" : "Place order"}{quote ? ` · ${formatNpr(quote.totalPaisa)}` : ""}</>}
         </Button>
         {quote && !quote.valid && <p className="text-center text-xs text-danger">Some items need attention. <Link href="/cart" className="underline">Review cart</Link></p>}
       </aside>

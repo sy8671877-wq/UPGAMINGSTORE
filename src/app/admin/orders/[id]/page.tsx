@@ -52,6 +52,8 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
         <h1 className="font-mono text-2xl font-bold">{order.orderNumber}</h1>
         <CopyButton value={order.orderNumber} />
         <StatusBadge status={order.status} />
+        {order.kind === "WALLET_TOPUP" && <Badge tone="info">Wallet top-up</Badge>}
+        {order.paymentMethod === "wallet" && <Badge tone="neon">Paid from wallet</Badge>}
         <span className="text-sm text-faint">Placed {formatDateTime(order.createdAt)}</span>
       </div>
 
@@ -199,7 +201,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
             {order.customerNote && <p className="mt-3 rounded-lg border border-line bg-coal-2 p-3 text-sm"><span className="block text-[11px] text-faint">Customer note</span>{order.customerNote}</p>}
           </Panel>
 
-          {can(PERMISSIONS.ORDERS_MANAGE) && nextOptions.length > 0 && (
+          {can(PERMISSIONS.ORDERS_MANAGE) && nextOptions.length > 0 && order.kind === "PURCHASE" && (
             <Panel title="Update delivery status" className="border-neon/30">
               {status === "PAID" && <p className="mb-3 text-xs text-muted">Payment verified. Deliver the top-up outside the website, then mark it Processing / Completed.</p>}
               <ActionForm action={updateOrderStatusAction} submitLabel="Update status">
@@ -240,13 +242,24 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
               ))}
               {canRefund && (
                 <>
-                  <p className="mb-3 text-xs text-muted">Send the money back to the customer first (bank / wallet), then record it here. A full refund marks the order Refunded.</p>
+                  <p className="mb-3 text-xs text-muted">
+                    {order.kind === "WALLET_TOPUP"
+                      ? "Send the money back to the customer first (bank / Fonepay), then record it here. The amount is taken out of their wallet, so it only works while they still have it."
+                      : order.userId
+                        ? "Choose “Customer's wallet” to give the money back as wallet balance instantly. For bank/Fonepay refunds, send the money first, then record it here. A full refund marks the order Refunded."
+                        : "Send the money back to the customer first (bank / wallet), then record it here. A full refund marks the order Refunded."}
+                  </p>
                   <ActionForm action={refundAction} submitLabel="Record refund" variant="danger" confirm="Record this refund? This affects reports.">
                     <input type="hidden" name="orderId" value={order.id} />
                     <div className="grid grid-cols-2 gap-3">
                       <F label="Amount (NPR)" name="amount" defaultValue={paisaToNprString(order.totalPaisa - refunded)} required />
-                      <F label="Method" name="method" placeholder="e.g. Fonepay / bank" required />
+                      {order.userId && order.kind === "PURCHASE" ? (
+                        <Sel label="Refund to" name="refundTo" options={[["wallet", "Customer's wallet (instant)"], ["other", "Bank / Fonepay / other"]]} />
+                      ) : (
+                        <input type="hidden" name="refundTo" value="other" />
+                      )}
                     </div>
+                    <F label="Method (if not wallet)" name="method" placeholder="e.g. Fonepay / bank" />
                     <F label="Reference (optional)" name="reference" />
                     <F label="Reason" name="reason" required />
                   </ActionForm>

@@ -2,6 +2,7 @@ import { Check, Clock, Hourglass, PackageCheck, ShieldCheck, Zap } from "lucide-
 import { AutoRefresh } from "./auto-refresh";
 import { ButtonLink } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/utils";
+import { formatNpr } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 type Item = { id: string; productName: string; packageName: string; quantity: number; fieldValues: unknown };
@@ -15,9 +16,11 @@ export type DeliveryStatusProps = {
   items: Item[];
   paymentRef: string | null;
   supportHours: string;
+  topup?: { amountPaisa: number } | null; // wallet top-up instead of a game top-up
 };
 
 const STEPS = ["Payment received", "Delivering", "Delivered"] as const;
+const TOPUP_STEPS = ["Payment received", "Adding money", "Added"] as const;
 const SLOW_AFTER_MS = 10 * 60_000;
 
 /**
@@ -36,9 +39,15 @@ export function DeliveryStatus(p: DeliveryStatusProps) {
     return { id: i.id, what: `${i.packageName}${i.quantity > 1 ? ` × ${i.quantity}` : ""}`, product: i.productName, to: fields.map((f) => `${f.label}: ${f.value}`).join(" · ") };
   });
 
-  const title = phase === "verifying" ? "Checking your payment" : phase === "delivering" ? "Delivering your order" : "Delivered!";
-  const subtitle =
-    phase === "verifying"
+  const steps = p.topup ? TOPUP_STEPS : STEPS;
+  const title = phase === "verifying" ? "Checking your payment" : p.topup ? (phase === "delivering" ? "Adding money to your wallet" : "Money added!") : phase === "delivering" ? "Delivering your order" : "Delivered!";
+  const subtitle = p.topup
+    ? phase === "verifying"
+      ? "We received your payment proof. A team member is checking it now."
+      : phase === "delivering"
+        ? "Payment confirmed. Your wallet is being updated."
+        : `${formatNpr(p.topup.amountPaisa)} is in your wallet, ready to spend.`
+    : phase === "verifying"
       ? "We received your payment proof. A team member is checking it now."
       : phase === "delivering"
         ? "Payment confirmed. We are delivering your top-up now."
@@ -49,8 +58,8 @@ export function DeliveryStatus(p: DeliveryStatusProps) {
       : phase === "delivering"
         ? slow
           ? "Taking a little longer than usual. Our team has been notified, so there is no need to pay again."
-          : p.automatic
-            ? "Usually delivered within 1–2 minutes."
+          : p.automatic || p.topup
+            ? p.topup ? "Usually takes a few seconds." : "Usually delivered within 1–2 minutes."
             : `Usually delivered within minutes during support hours (${p.supportHours}).`
         : null;
 
@@ -101,7 +110,7 @@ export function DeliveryStatus(p: DeliveryStatusProps) {
 
       {/* Steps */}
       <ol className="mx-auto mt-8 grid max-w-md grid-cols-3" aria-label="Delivery progress">
-        {STEPS.map((label, i) => {
+        {steps.map((label, i) => {
           const done = i < step;
           const active = i === step;
           return (
@@ -118,7 +127,7 @@ export function DeliveryStatus(p: DeliveryStatusProps) {
                 >
                   {done ? <Check className="size-3.5" /> : i + 1}
                 </span>
-                <span className={cn("h-0.5 flex-1", i === STEPS.length - 1 ? "opacity-0" : done ? (phase === "delivered" ? "bg-success" : "bg-neon") : "bg-line")} />
+                <span className={cn("h-0.5 flex-1", i === steps.length - 1 ? "opacity-0" : done ? (phase === "delivered" ? "bg-success" : "bg-neon") : "bg-line")} />
               </div>
               <span className={cn("mt-2 text-xs font-semibold", done || active ? "text-fg" : "text-faint")}>{label}</span>
             </li>
@@ -127,7 +136,7 @@ export function DeliveryStatus(p: DeliveryStatusProps) {
       </ol>
 
       {/* What is being delivered, and where */}
-      <ul className="mx-auto mt-8 max-w-lg space-y-2 text-left">
+      <ul className={cn("mx-auto mt-8 max-w-lg space-y-2 text-left", p.topup && "hidden")}>
         {targets.map((t) => (
           <li key={t.id} className="flex items-start gap-3 rounded-xl border border-line bg-coal-2/80 p-3 text-sm">
             <PackageCheck className={cn("mt-0.5 size-4 shrink-0", phase === "delivered" ? "text-success" : "text-neon-soft")} />
@@ -144,12 +153,12 @@ export function DeliveryStatus(p: DeliveryStatusProps) {
         <div className="mt-6 space-y-4">
           {p.deliveryNote && <p className="mx-auto max-w-lg whitespace-pre-line break-words text-sm text-muted">{p.deliveryNote}</p>}
           {p.completedAt && <p className="text-xs text-faint">Delivered {formatDateTime(p.completedAt)}</p>}
-          <ButtonLink href="/">Top up again</ButtonLink>
+          {p.topup ? <ButtonLink href="/games">Spend it on a top-up</ButtonLink> : <ButtonLink href="/">Top up again</ButtonLink>}
         </div>
       )}
       {phase !== "delivered" && <p className="mt-6 text-xs text-faint">You can keep this page open. It updates by itself.</p>}
 
-      {phase !== "delivered" && (p.automatic && phase === "delivering" ? <AutoRefresh seconds={4} maxMinutes={20} /> : <AutoRefresh seconds={10} maxMinutes={60} />)}
+      {phase !== "delivered" && ((p.automatic || p.topup) && phase === "delivering" ? <AutoRefresh seconds={4} maxMinutes={20} /> : <AutoRefresh seconds={10} maxMinutes={60} />)}
     </section>
   );
 }

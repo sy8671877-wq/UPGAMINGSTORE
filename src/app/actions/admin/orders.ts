@@ -51,7 +51,9 @@ const refundSchema = z.object({ amount: z.string().min(1), method: z.string().mi
 
 export async function refundAction(_: FormState, fd: FormData) {
   return adminAction(PERMISSIONS.REFUNDS_MANAGE, async (user) => {
-    const data = refundSchema.parse({ amount: str(fd, "amount"), method: str(fd, "method"), reason: str(fd, "reason") });
+    const toWallet = str(fd, "refundTo") === "wallet";
+    if (!toWallet && str(fd, "method").toLowerCase() === "wallet") throw new AdminError("To refund into the customer's wallet, choose “Customer's wallet” under Refund to.");
+    const data = refundSchema.parse({ amount: str(fd, "amount"), method: toWallet ? "wallet" : str(fd, "method"), reason: str(fd, "reason") });
     let amountPaisa: number;
     try {
       amountPaisa = nprToPaisa(data.amount);

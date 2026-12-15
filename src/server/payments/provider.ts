@@ -8,7 +8,7 @@ import "server-only";
  *             `initiate` + `verifyCallback`, and call the SAME approvePayment() service once the
  *             gateway's server-to-server verification succeeds.
  */
-export type PaymentKind = "manual" | "gateway";
+export type PaymentKind = "manual" | "gateway" | "wallet";
 
 export interface PaymentProvider {
   id: string;
@@ -33,9 +33,17 @@ export const apiNepalProvider: PaymentProvider = {
   displayName: "APINepal online payment (confirmed automatically)",
 };
 
+/** Customer's store-credit wallet (src/server/wallet). Not something staff can create as a new method. */
+export const walletProvider: PaymentProvider = {
+  id: "wallet",
+  kind: "wallet",
+  displayName: "Wallet balance (paid instantly)",
+};
+
 const providers = new Map<string, PaymentProvider>([
   [manualQrProvider.id, manualQrProvider],
   [apiNepalProvider.id, apiNepalProvider],
+  [walletProvider.id, walletProvider],
 ]);
 
 export function registerPaymentProvider(provider: PaymentProvider) {

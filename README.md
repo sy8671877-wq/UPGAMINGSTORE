@@ -269,6 +269,22 @@ Safety:
 - Failures, holds, missing product codes and orders that mix manual and automatic items stay **Processing** with an internal note, and are listed under **Admin → Auto delivery → Needs attention**.
 - Without a Botuwa key, nothing is sent and paid orders wait for manual delivery.
 
+### Wallet (store credit)
+
+Signed-in customers can keep money in an **UP Wallet** and pay orders from it instantly.
+
+- **Adding money** (Account → Wallet) creates a *wallet top-up* order with no items. It is paid exactly like an order: online via APINepal (confirmed automatically) or by QR and screenshot (approved by staff). The money is added **only once the payment is confirmed**, and the top-up then completes by itself. Limits: NPR 10–50,000 per top-up, NPR 1,00,000 maximum balance, 3 unpaid top-ups at a time (`src/domain/wallet.ts`).
+- **Paying**: choose **UP Wallet** at checkout, or press **Pay from your wallet** on an unpaid order. The order becomes Paid at once, and automatic delivery starts if the product uses it.
+- **Refunds**: on an order, choose **Refund to → Customer's wallet** to give the money back instantly as balance. Refunding a *top-up* to the customer's bank takes that amount out of their wallet, so it only works while they still have it.
+- **Adjustments**: **Admin → Customers → (customer) → Adjust balance**, with a reason. Needs the `wallet.manage` permission (owner and admins).
+- **On/off**: **Admin → Payments → UP Wallet**. Turning it off stops new top-ups and wallet payments; balances stay.
+
+How the money stays right: every change is one row in an append-only ledger (`WalletTransaction`) written in the same database transaction as the balance, with a unique key per event (`topup:<order>`, `purchase:<order>`, `refund:<refund>`, …), so nothing is applied twice. Each customer's wallet changes are locked one at a time, so the same money can't be spent twice, and the database refuses a negative balance. A paid top-up that was not credited (e.g. the server stopped) is credited by the background check.
+
+Accounting: top-ups are **not revenue**. The money belongs to the customer until they spend it. Revenue is counted when an order is paid from the wallet. **Reports** show money added, money spent, and the total **balance owed to customers now**. Keep at least that much in your bank.
+
+Note: a wallet that holds customers' money may be regulated in Nepal (Nepal Rastra Bank rules on stored value / e-money). This wallet is store credit only: no withdrawals and no transfers between customers. Check with your accountant or a lawyer before promoting it widely.
+
 ### Financial reports
 
 **Admin → Reports**: daily, weekly or monthly sales, product-wise and order-wise sales, payment records, refunds and expenses, all exportable to CSV.

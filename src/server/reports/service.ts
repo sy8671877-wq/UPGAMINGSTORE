@@ -4,6 +4,8 @@ import { db } from "../db";
 // Revenue recognition rule: an order counts as revenue ONLY once staff verified its payment
 // (Order.paymentVerifiedAt is set). Pending / unverified payments are never revenue.
 // Refunds are tracked separately (by refund date) and expenses separately (by expense date).
+// Wallet top-ups (Order.kind = WALLET_TOPUP) are NOT revenue: the money is owed to the customer until
+// they spend it. An order paid from the wallet is revenue like any other order.
 
 export const NPT = "Asia/Kathmandu";
 
@@ -24,20 +26,21 @@ export function parseRange(fromStr?: string, toStr?: string, defaultDays = 30): 
 }
 
 export async function getFinancialSummary(range: ReportRange) {
-  const verified = { paymentVerifiedAt: { gte: range.from, lt: range.to } };
-  const [revenueAgg, cogsRows, refundAgg, expenseAgg, pendingAgg] = await Promise.all([
+  const verified = { kind: "PURCHASE" as const, paymentVerifiedAt: { gte: range.from, lt: range.to } };
+  const [revenueAgg, cogsRows, refundAgg, expenseAgg, pendingAgg, wallet] = await Promise.all([
     db.order.aggregate({ where: verified, _sum: { totalPaisa: true, discountPaisa: true }, _count: true }),
     db.$queryRaw<{ cogs: bigint | null }[]>`
       SELECT SUM(oi."unitCostPaisa"::bigint * oi."quantity") AS cogs
       FROM "OrderItem" oi JOIN "Order" o ON o.id = oi."orderId"
-      WHERE o."paymentVerifiedAt" >= ${range.from} AND o."paymentVerifiedAt" < ${range.to}`,
-    db.refund.aggregate({ where: { createdAt: { gte: range.from, lt: range.to } }, _sum: { amountPaisa: true }, _count: true }),
+      WHERE o."paymentVerifiedAt" >= ${range.from} AND o."paymentVerifiedAt" < ${range.to} AND o.kind = 'PURCHASE'`,
+    db.refund.aggregate({ where: { createdAt: { gte: range.from, lt: range.to }, order: { kind: "PURCHASE" } }, _sum: { amountPaisa: true }, _count: true }),
     db.expense.aggregate({ where: { date: { gte: range.from, lt: range.to } }, _sum: { amountPaisa: true }, _count: true }),
     db.order.aggregate({
-      where: { status: { in: ["PENDING_PAYMENT", "PENDING_VERIFICATION"] }, createdAt: { gte: range.from, lt: range.to } },
+      where: { kind: "PURCHASE", status: { in: ["PENDING_PAYMENT", "PENDING_VERIFICATION"] }, createdAt: { gte: range.from, lt: range.to } },
       _sum: { totalPaisa: true },
       _count: true,
     }),
+    getWalletSummary(range),
   ]);
   const grossRevenue = revenueAgg._sum.totalPaisa ?? 0;
   const refunds = refundAgg._sum.amountPaisa ?? 0;
@@ -59,6 +62,27 @@ export async function getFinancialSummary(range: ReportRange) {
     netProfit: grossProfit - expenses,
     pendingAmount: pendingAgg._sum.totalPaisa ?? 0,
     pendingCount: pendingAgg._count,
+    wallet,
+  };
+}
+
+/** Wallet money: what customers added and spent in the period, and what the store owes them now. */
+export async function getWalletSummary(range: ReportRange) {
+  const inRange = { createdAt: { gte: range.from, lt: range.to } };
+  const [byType, owed, holders] = await Promise.all([
+    db.walletTransaction.groupBy({ by: ["type"], where: inRange, _sum: { amountPaisa: true } }),
+    db.user.aggregate({ _sum: { walletBalancePaisa: true } }),
+    db.user.count({ where: { walletBalancePaisa: { gt: 0 } } }),
+  ]);
+  const sum = (t: string) => byType.find((r) => r.type === t)?._sum.amountPaisa ?? 0;
+  return {
+    added: sum("TOPUP"),
+    spent: -sum("PURCHASE"),
+    refundedToWallet: sum("REFUND"),
+    topupRefunds: -sum("TOPUP_REFUND"),
+    adjustments: sum("ADJUSTMENT"),
+    owedNow: owed._sum.walletBalancePaisa ?? 0,
+    holders,
   };
 }
 
@@ -110,7 +134,7 @@ export async function getProductSales(range: ReportRange) {
 
 export async function getOrderSales(range: ReportRange) {
   const orders = await db.order.findMany({
-    where: { paymentVerifiedAt: { gte: range.from, lt: range.to } },
+    where: { kind: "PURCHASE", paymentVerifiedAt: { gte: range.from, lt: range.to } },
     orderBy: { paymentVerifiedAt: "desc" },
     include: { items: { select: { unitCostPaisa: true, quantity: true } }, refunds: { select: { amountPaisa: true } } },
   });

@@ -34,6 +34,9 @@ model User {
   isActive      Boolean   @default(true)
   disabledReason String?
   lastLoginAt   DateTime?
+  // Store-credit wallet. Changed ONLY through src/server/wallet (ledger row + balance in one
+  // transaction). A database CHECK keeps it from ever going below zero.
+  walletBalancePaisa Int  @default(0)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -47,6 +50,8 @@ model User {
   expenses        Expense[]
   auditLogs       AdminActivityLog[]
   inventoryMoves  InventoryMovement[]
+  walletTransactions WalletTransaction[] @relation("WalletOwner")
+  walletActions      WalletTransaction[] @relation("WalletActor")
 
   @@index([roleId])
 }
@@ -261,8 +266,14 @@ enum OrderStatus {
   REFUNDED
 }
 
+enum OrderKind {
+  PURCHASE // game top-ups / vouchers
+  WALLET_TOPUP // customer adds money to their wallet (no items); not revenue until spent
+}
+
 model Order {
   id                 String      @id @default(cuid())
+  kind               OrderKind   @default(PURCHASE)
   orderNumber        String      @unique // e.g. UPG-20261213-7KQ2XM
   idempotencyKey     String      @unique // prevents duplicate submissions
   userId             String?
@@ -293,8 +304,10 @@ model Order {
   statusHistory   OrderStatusHistory[]
   notes          OrderNote[]
   refunds        Refund[]
+  walletTransactions WalletTransaction[]
 
   @@index([userId])
+  @@index([kind, status])
   @@index([status])
   @@index([customerEmail])
   @@index([createdAt])
@@ -648,4 +661,35 @@ model SupplierOrder {
   @@unique([orderItemId, unitIndex, attempt])
   @@index([orderId])
   @@index([status])
+}
+
+// ───────────────────────────── Wallet ─────────────────────────────
+
+enum WalletTransactionType {
+  TOPUP // money added by the customer (a paid WALLET_TOPUP order)
+  PURCHASE // an order paid from the wallet
+  REFUND // order refunded to the wallet by staff
+  TOPUP_REFUND // a top-up refunded to the customer's bank/wallet (money leaves the wallet)
+  ADJUSTMENT // manual credit/debit by staff, with a reason
+}
+
+/// Append-only wallet ledger. Every balance change has exactly one row; `key` makes each business
+/// event (e.g. "topup:<orderId>", "purchase:<orderId>") apply at most once.
+model WalletTransaction {
+  id                String                @id @default(cuid())
+  userId            String
+  user              User                  @relation("WalletOwner", fields: [userId], references: [id])
+  type              WalletTransactionType
+  amountPaisa       Int // signed: + credit, − debit
+  balanceAfterPaisa Int
+  key               String                @unique
+  orderId           String?
+  order             Order?                @relation(fields: [orderId], references: [id])
+  note              String?
+  actorId           String? // staff member for refunds/adjustments
+  actor             User?                 @relation("WalletActor", fields: [actorId], references: [id])
+  createdAt         DateTime              @default(now())
+
+  @@index([userId, createdAt])
+  @@index([orderId])
 }

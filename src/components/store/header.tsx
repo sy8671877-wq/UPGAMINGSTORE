@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { LayoutDashboard, LogOut, Menu, Search, ShoppingCart, User, X } from "lucide-react";
+import { LayoutDashboard, LogOut, Menu, Search, ShoppingCart, User, Wallet, X } from "lucide-react";
+import { formatNpr } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { logoutAction } from "@/app/actions/auth";
 import { Logo } from "./logo";
@@ -15,7 +16,7 @@ const NAV = [
   { href: "/track", label: "Track Order" },
 ];
 
-export function Header({ storeName, user }: { storeName: string; user: { name: string; isStaff: boolean } | null }) {
+export function Header({ storeName, user }: { storeName: string; user: { name: string; isStaff: boolean; walletPaisa?: number } | null }) {
   const pathname = usePathname();
   const router = useRouter();
   const count = useCartCount();
@@ -91,6 +92,9 @@ export function Header({ storeName, user }: { storeName: string; user: { name: s
                   <LayoutDashboard className="size-5" />
                 </Link>
               )}
+              <Link href="/account/wallet" className="flex h-10 items-center gap-1.5 rounded-xl border border-neon/30 bg-neon/10 px-3 text-sm font-semibold text-fg hover:border-neon/60" title="My wallet">
+                <Wallet className="size-4 text-neon-soft" /> {formatNpr(user.walletPaisa ?? 0)}
+              </Link>
               <Link href="/account" className="flex h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium text-muted hover:bg-coal-2 hover:text-fg">
                 <User className="size-4" /> <span className="max-w-28 truncate">{user.name.split(" ")[0]}</span>
               </Link>
@@ -151,6 +155,10 @@ export function Header({ storeName, user }: { storeName: string; user: { name: s
                     Admin dashboard
                   </Link>
                 )}
+                <Link href="/account/wallet" className="flex items-center justify-between rounded-lg px-3 py-3 text-base font-medium text-muted">
+                  <span className="flex items-center gap-2"><Wallet className="size-4 text-neon-soft" /> Wallet</span>
+                  <span className="font-semibold text-fg">{formatNpr(user.walletPaisa ?? 0)}</span>
+                </Link>
                 <Link href="/account" className="rounded-lg px-3 py-3 text-base font-medium text-muted">
                   My account
                 </Link>

@@ -7,7 +7,7 @@ import { ORDER_STATUSES, STATUS_LABELS, type OrderStatusValue } from "@/domain/o
 import { F, PageHeader, Pagination, Table } from "@/components/admin/ui";
 import { ActionForm } from "@/components/admin/action-form";
 import { cancelStaleOrdersAction } from "@/app/actions/admin/orders";
-import { StatusBadge } from "@/components/ui/misc";
+import { Badge, StatusBadge } from "@/components/ui/misc";
 import { formatNpr } from "@/lib/money";
 import { cn, formatDateTime } from "@/lib/utils";
 
@@ -66,7 +66,7 @@ export default async function AdminOrders({ searchParams }: { searchParams: Prom
             <tr key={o.id}>
               <td><Link href={`/admin/orders/${o.id}`} className="font-mono text-xs font-semibold text-neon-soft hover:underline">{o.orderNumber}</Link></td>
               <td><span className="block">{o.customerName}</span><span className="text-xs text-faint">{o.customerEmail}</span></td>
-              <td className="max-w-xs truncate text-xs text-muted">{o.items.map((i) => `${i.productName} – ${i.packageName}${i.quantity > 1 ? ` ×${i.quantity}` : ""}`).join(", ")}</td>
+              <td className="max-w-xs truncate text-xs text-muted">{o.kind === "WALLET_TOPUP" && <Badge tone="info">wallet top-up</Badge>}{o.items.map((i) => `${i.productName} – ${i.packageName}${i.quantity > 1 ? ` ×${i.quantity}` : ""}`).join(", ")}</td>
               <td className="font-semibold">{formatNpr(o.totalPaisa)}</td>
               <td><StatusBadge status={o.status} /></td>
               <td className="whitespace-nowrap text-xs text-faint">{formatDateTime(o.createdAt)}</td>

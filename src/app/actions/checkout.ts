@@ -3,6 +3,8 @@ import { z } from "zod";
 import { cartLineSchema, checkoutSchema, emailSchema, zodErrors } from "@/lib/validation";
 import { publicQuote, quoteCart, type PublicQuote } from "@/server/orders/quote";
 import { createOrder, OrderError } from "@/server/orders/service";
+import { payOrderFromWallet } from "@/server/wallet/service";
+import { WALLET_METHOD_CODE } from "@/domain/wallet";
 import { grantOrderAccess } from "@/server/orders/access";
 import { getCurrentUser } from "@/server/auth/session";
 import { getSettings } from "@/server/settings";
@@ -53,6 +55,12 @@ export async function placeOrderAction(input: unknown): Promise<PlaceOrderResult
       items: parsed.data.items,
     });
     if (!order.userId) await grantOrderAccess(order.id);
+    if (parsed.data.paymentMethod === WALLET_METHOD_CODE && user && order.userId === user.id && order.status === "PENDING_PAYMENT") {
+      // Pay straight away. If it fails (e.g. balance changed meanwhile), the order page offers other ways to pay.
+      await payOrderFromWallet({ orderId: order.id, userId: user.id }).catch((err) => {
+        if (!(err instanceof OrderError)) console.error("[checkout] wallet payment", err);
+      });
+    }
     return { ok: true, orderNumber: order.orderNumber };
   } catch (err) {
     if (err instanceof OrderError) return { ok: false, message: err.message, quote: err.details?.quote ? publicQuote(err.details.quote) : undefined };

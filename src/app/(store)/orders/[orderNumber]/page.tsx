@@ -44,7 +44,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
     );
   }
 
-  const methodSelect = { name: true, qrImageKey: true, accountName: true, accountId: true, instructions: true, isManual: true } as const;
+  const methodSelect = { name: true, qrImageKey: true, accountName: true, accountId: true, instructions: true, isManual: true, isActive: true } as const;
   const isTopup = order.kind === "WALLET_TOPUP";
   const walletEligible = !isTopup && order.status === "PENDING_PAYMENT" && !!user && order.userId === user.id;
   const [settings, orderMethod, gateway, gatewayPayments, wallet] = await Promise.all([
@@ -58,7 +58,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
   ]);
   // The manual QR is always offered as a fallback, even when the order was placed for online payment.
   const method =
-    orderMethod?.isManual
+    orderMethod?.isManual && orderMethod.isActive
       ? orderMethod
       : await db.paymentMethod.findFirst({ where: { isManual: true, isActive: true }, orderBy: { sortOrder: "asc" }, select: methodSelect });
   const openOnlinePayment = gatewayPayments.some((g) => g.status === "PENDING" && Date.now() - g.createdAt.getTime() < 60 * 60 * 1000);

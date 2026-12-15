@@ -32,11 +32,12 @@ export async function submitPaymentProof(args: {
   }
   // Orders placed for online payment may still be paid by the manual QR as a fallback.
   let method = await db.paymentMethod.findUnique({ where: { code: order.paymentMethod } });
-  if (method && getPaymentProvider(method.provider)?.kind !== "manual") {
+  // A switched-off QR is never used, even for orders placed with it: fall back to an active one.
+  if (method && (getPaymentProvider(method.provider)?.kind !== "manual" || !method.isActive)) {
     method = await db.paymentMethod.findFirst({ where: { isManual: true, isActive: true }, orderBy: { sortOrder: "asc" } });
   }
   const provider = getPaymentProvider(method?.provider ?? "manual_qr");
-  if (!method || !provider || provider.kind !== "manual") throw new OrderError("This payment method does not accept manual proof uploads.");
+  if (!method || !provider || provider.kind !== "manual") throw new OrderError("QR payments are not available. Please pay online instead.");
 
   // Store the screenshot privately before the transaction; clean it up if the transaction fails.
   const image = await storeUploadedImage(args.screenshot, { visibility: "private", folder: "payments", maxWidth: 2000, format: "jpg" });

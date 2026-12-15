@@ -178,7 +178,8 @@ describe("APINepal online payments (real database, fake gateway)", () => {
     expect(after.paymentVerifiedAt).not.toBeNull();
     expect(after.payments).toHaveLength(1);
     expect(after.payments[0]).toMatchObject({ status: "APPROVED", provider: "apinepal", amountPaisa: 48450, transactionReference: gp.providerPaymentId });
-    expect(after.statusHistory.map((h) => h.toStatus)).toEqual(["PENDING_PAYMENT", "PENDING_VERIFICATION", "PAID"]);
+    // Rows written in the same transaction can share a timestamp, so compare without relying on row order.
+    expect(after.statusHistory.map((h) => h.toStatus).sort()).toEqual(["PAID", "PENDING_PAYMENT", "PENDING_VERIFICATION"]);
     expect(await gw.syncGatewayPayment(gp.id)).toBe("already_processed");
   });
 

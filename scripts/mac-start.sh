@@ -38,7 +38,8 @@ CLOUDFLARED="$(command -v cloudflared || true)"
 say "Stopping an old website or tunnel, if one is still running…"
 OLD=$(lsof -ti tcp:3000 -sTCP:LISTEN 2>/dev/null || true)
 [ -n "$OLD" ] && kill $OLD 2>/dev/null
-pkill -f "cloudflared tunnel --url http://localhost:3000" 2>/dev/null
+# Any earlier tunnel to this site, however it was started (argument order varies).
+pkill -f "cloudflared tunnel.*localhost:3000" 2>/dev/null
 sleep 2
 
 say "Starting the Cloudflare tunnel…"
@@ -55,6 +56,21 @@ for _ in $(seq 1 60); do
   sleep 1
 done
 [ -n "$URL" ] || { tail -20 "$LOG"; die "The tunnel did not give a link. Check the internet connection and try again."; }
+
+# A new link can take a little while to work. Check it from here before handing it out.
+say "Waiting for the new link to work (up to 2 minutes)…"
+LINK_OK=""
+for _ in $(seq 1 40); do
+  CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$URL/" 2>/dev/null)
+  # 000 = the name does not resolve or connect yet. Any HTTP answer (even 502 before the
+  # website is up) means Cloudflare already routes the link.
+  [ "$CODE" != "000" ] && [ -n "$CODE" ] && { LINK_OK=1; break; }
+  sleep 3
+done
+if [ -n "$LINK_OK" ]; then echo "Link works"; else
+  echo "The link does not answer yet."
+  echo "If it still does not open after 2–3 minutes: press Ctrl+C and run this script again for a fresh link."
+fi
 
 # ── 3. APP_URL ─────────────────────────────────────────────────────────────
 cp .env .env.before-start

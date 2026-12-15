@@ -42,10 +42,10 @@ export function Card({ children, className }: { children: ReactNode; className?:
 
 export function SectionHeading({ eyebrow, title, action, className }: { eyebrow?: string; title: ReactNode; action?: ReactNode; className?: string }) {
   return (
-    <div className={cn("mb-6 flex flex-wrap items-end justify-between gap-4 sm:mb-8", className)}>
-      <div>
-        {eyebrow && <p className="eyebrow mb-2">{eyebrow}</p>}
-        <h2 className="text-2xl font-semibold sm:text-3xl">{title}</h2>
+    <div className={cn("mb-3 flex items-end justify-between gap-3 sm:mb-8 sm:flex-wrap sm:gap-4", className)}>
+      <div className="min-w-0">
+        {eyebrow && <p className="eyebrow mb-1 hidden sm:mb-2 sm:block">{eyebrow}</p>}
+        <h2 className="border-l-4 border-neon pl-2 text-lg font-semibold sm:border-0 sm:pl-0 sm:text-3xl">{title}</h2>
       </div>
       {action}
     </div>

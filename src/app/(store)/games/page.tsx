@@ -33,11 +33,11 @@ export default async function GamesPage({ searchParams }: { searchParams: SP }) 
   };
 
   return (
-    <div className="container-x py-10 sm:py-14">
-      <p className="eyebrow mb-2">Catalog</p>
-      <h1 className="text-3xl font-bold sm:text-4xl">{q ? <>Results for “{q}”</> : "All games & top-ups"}</h1>
+    <div className="container-x py-5 sm:py-14">
+      <p className="eyebrow mb-2 hidden sm:block">Catalog</p>
+      <h1 className="text-2xl font-bold sm:text-4xl">{q ? <>Results for “{q}”</> : "All games & top-ups"}</h1>
 
-      <div className="mt-8 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="mt-4 flex flex-col gap-3 sm:mt-8 sm:gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
           <Link href={qs({ category: undefined })} className={chip(!sp.category)}>All</Link>
           {categories.map((c) => (
@@ -58,7 +58,7 @@ export default async function GamesPage({ searchParams }: { searchParams: SP }) 
         </form>
       </div>
 
-      <p className="mt-6 text-sm text-faint">{products.length} {products.length === 1 ? "product" : "products"}</p>
+      <p className="mt-4 text-sm text-faint sm:mt-6">{products.length} {products.length === 1 ? "product" : "products"}</p>
       <div className="mt-4">
         {products.length ? (
           <ProductGrid products={products} />

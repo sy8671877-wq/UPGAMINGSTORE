@@ -23,11 +23,11 @@ export default async function CategoryPage({ params }: { params: Params }) {
   if (!category) notFound();
   const products = await listProducts({ category: slug });
   return (
-    <div className="container-x py-10 sm:py-14">
+    <div className="container-x py-5 sm:py-14">
       <nav className="mb-4 text-sm text-faint" aria-label="Breadcrumb">
         <Link href="/categories" className="hover:text-fg">Categories</Link> / <span className="text-muted">{category.name}</span>
       </nav>
-      <h1 className="text-3xl font-bold sm:text-4xl">{category.name}</h1>
+      <h1 className="text-2xl font-bold sm:text-4xl">{category.name}</h1>
       {category.description && <p className="mt-2 max-w-2xl text-muted">{category.description}</p>}
       <div className="mt-10">
         {products.length ? <ProductGrid products={products} /> : <EmptyState icon={<Package className="size-6" />} title="Nothing here yet" text="New products are coming soon." />}

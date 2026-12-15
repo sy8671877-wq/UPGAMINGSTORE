@@ -7,8 +7,7 @@ import { ProductArt } from "@/components/store/product-art";
 import { OrderForm } from "@/components/store/order-form";
 import { getBotuwaConfig, parseNameCheck } from "@/server/fulfillment/botuwa";
 import { RichText } from "@/components/ui/misc";
-import { db } from "@/server/db";
-import { getApiNepalConfig } from "@/server/payments/apinepal";
+import { getStorePaymentSummary } from "@/server/payments/summary";
 
 type Params = Promise<{ slug: string }>;
 
@@ -19,16 +18,8 @@ export async function generateMetadata({ params }: { params: Params }) {
 
 export default async function ProductPage({ params }: { params: Params }) {
   const { slug } = await params;
-  const [product, settings, methods] = await Promise.all([
-    getProductBySlug(slug),
-    getSettings(),
-    db.paymentMethod.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { name: true, isManual: true, provider: true } }),
-  ]);
+  const [product, settings, pay] = await Promise.all([getProductBySlug(slug), getSettings(), getStorePaymentSummary()]);
   if (!product) notFound();
-  // Same rule as checkout: an online method counts only once its gateway is configured.
-  const gatewayReady = !!getApiNepalConfig();
-  const payable = methods.filter((m) => m.provider === "wallet" || m.isManual || gatewayReady);
-  const hasManual = payable.some((m) => m.isManual);
 
   return (
     <div className="container-x py-8 sm:py-12">
@@ -48,10 +39,10 @@ export default async function ProductPage({ params }: { params: Params }) {
             {product.deliveryTimeText && (
               <p className="flex gap-3"><Clock className="size-4 shrink-0 text-neon-soft" /><span className="text-muted">{product.deliveryTimeText}</span></p>
             )}
-            {payable.length > 0 && (
-              <p className="flex gap-3"><Wallet className="size-4 shrink-0 text-neon-soft" /><span className="text-muted">Pay with {payable.map((m) => m.name).join(" or ")}</span></p>
+            {pay.names.length > 0 && (
+              <p className="flex gap-3"><Wallet className="size-4 shrink-0 text-neon-soft" /><span className="text-muted">Pay with {pay.names.join(" or ")}</span></p>
             )}
-            <p className="flex gap-3"><ShieldCheck className="size-4 shrink-0 text-neon-soft" /><span className="text-muted">{hasManual ? "QR payments are checked by our team." : "Payments are confirmed automatically."} We never ask for your password.</span></p>
+            <p className="flex gap-3"><ShieldCheck className="size-4 shrink-0 text-neon-soft" /><span className="text-muted">{pay.hasManual ? "QR payments are checked by our team." : "Payments are confirmed automatically."} We never ask for your password.</span></p>
           </div>
         </aside>
 

@@ -12,7 +12,7 @@ export function ProductArt({
   imageKey?: string | null;
   accent?: string | null;
   className?: string;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "responsive";
 }) {
   const url = mediaUrl(imageKey);
   const color = accent && /^#[0-9a-f]{6}$/i.test(accent) ? accent : "#a855f7";
@@ -41,7 +41,7 @@ export function ProductArt({
       <span
         className={cn(
           "relative font-display font-bold tracking-tight text-white drop-shadow-[0_0_18px_rgba(168,85,247,0.6)]",
-          size === "sm" ? "text-lg" : size === "lg" ? "text-6xl" : "text-4xl",
+          size === "sm" ? "text-lg" : size === "lg" ? "text-6xl" : size === "responsive" ? "text-2xl sm:text-4xl" : "text-4xl",
         )}
       >
         {initials}

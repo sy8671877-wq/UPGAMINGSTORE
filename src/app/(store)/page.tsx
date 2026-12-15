@@ -9,15 +9,17 @@ import { ButtonLink } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/misc";
 import { mediaUrl } from "@/lib/utils";
 import { LogoMark } from "@/components/store/logo";
+import { getStorePaymentSummary } from "@/server/payments/summary";
 
 export default async function HomePage() {
-  const [settings, content, featured, popular, recent, categories] = await Promise.all([
+  const [settings, content, featured, popular, recent, categories, pay] = await Promise.all([
     getSettings(),
     getHomeContent(),
     listProducts({ featured: true, take: 8 }),
     listProducts({ popular: true, take: 8 }),
     listProducts({ sort: "newest", take: 4 }),
     listCategories(),
+    getStorePaymentSummary(),
   ]);
   const hero = content.banners[0];
   const secondaryBanners = content.banners.slice(1, 3);
@@ -30,13 +32,13 @@ export default async function HomePage() {
         <div className="grid-bg absolute inset-0" aria-hidden />
         <div className="absolute -left-40 -top-40 size-[34rem] rounded-full bg-neon/20 blur-[120px]" aria-hidden />
         <div className="absolute -right-40 top-20 size-[28rem] rounded-full bg-violet/25 blur-[120px]" aria-hidden />
-        <div className="container-x relative grid items-center gap-10 py-14 sm:py-20 lg:grid-cols-[1.15fr_1fr] lg:py-24">
+        <div className="container-x relative grid items-center gap-10 py-6 sm:py-20 lg:grid-cols-[1.15fr_1fr] lg:py-24">
           <div>
-            <p className="eyebrow mb-4 flex items-center gap-2">
+            <p className="eyebrow mb-2 flex items-center gap-2 text-[10px] sm:mb-4 sm:text-xs">
               <span className="size-1.5 animate-pulse-glow rounded-full bg-neon shadow-glow-sm" />
               {hero?.eyebrow ?? settings.store.tagline}
             </p>
-            <h1 className="text-4xl font-bold leading-[1.05] sm:text-5xl lg:text-6xl">
+            <h1 className="text-2xl font-bold leading-[1.1] sm:text-5xl sm:leading-[1.05] lg:text-6xl">
               {hero ? (
                 <HeroTitle title={hero.title} />
               ) : (
@@ -45,9 +47,9 @@ export default async function HomePage() {
                 </>
               )}
             </h1>
-            {hero?.subtitle && <p className="mt-5 max-w-xl text-base text-muted sm:text-lg">{hero.subtitle}</p>}
+            {hero?.subtitle && <p className="mt-2 max-w-xl text-sm text-muted sm:mt-5 sm:text-lg">{hero.subtitle}</p>}
 
-            <form action="/games" className="mt-8 flex max-w-xl gap-2" role="search">
+            <form action="/games" className="mt-8 hidden max-w-xl gap-2 sm:flex" role="search">
               <label className="relative flex-1">
                 <span className="sr-only">Search</span>
                 <Search className="pointer-events-none absolute left-4 top-1/2 z-10 size-5 -translate-y-1/2 text-faint" aria-hidden />
@@ -62,13 +64,13 @@ export default async function HomePage() {
               </button>
             </form>
 
-            <div className="mt-6 flex flex-wrap gap-3">
+            <div className="mt-4 flex flex-wrap gap-2 sm:mt-6 sm:gap-3">
               {hero?.ctaHref && hero.ctaLabel && (
-                <ButtonLink href={hero.ctaHref} size="lg">
+                <ButtonLink href={hero.ctaHref} size="md" className="sm:h-13 sm:px-7 sm:text-base">
                   {hero.ctaLabel} <ArrowRight className="size-4" />
                 </ButtonLink>
               )}
-              <ButtonLink href="/track" variant="secondary" size="lg">
+              <ButtonLink href="/track" variant="secondary" size="md" className="sm:h-13 sm:px-7 sm:text-base">
                 Track an order
               </ButtonLink>
             </div>
@@ -87,36 +89,36 @@ export default async function HomePage() {
 
       {/* WHY / TRUST STRIP */}
       <section className="border-b border-line bg-coal/60">
-        <div className="container-x grid gap-px py-2 sm:grid-cols-3">
+        <div className="container-x grid grid-cols-3 gap-px py-1 sm:py-2">
           {settings.homepage.whyItems.map((w) => (
-            <div key={w.title} className="flex items-start gap-4 px-2 py-6 sm:px-4">
-              <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-neon/30 bg-neon/10 text-neon-soft">
-                <DynamicIcon name={w.icon} className="size-5" />
+            <div key={w.title} className="flex flex-col items-center gap-1.5 px-1 py-3 text-center sm:flex-row sm:items-start sm:gap-4 sm:px-4 sm:py-6 sm:text-left">
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-neon/30 bg-neon/10 text-neon-soft sm:size-11 sm:rounded-xl">
+                <DynamicIcon name={w.icon} className="size-4 sm:size-5" />
               </span>
               <div>
-                <h3 className="font-semibold">{w.title}</h3>
-                <p className="mt-1 text-sm text-muted">{w.text}</p>
+                <h3 className="text-[11px] font-semibold leading-tight sm:text-base">{w.title}</h3>
+                <p className="mt-1 hidden text-sm text-muted sm:block">{w.text}</p>
               </div>
             </div>
           ))}
         </div>
       </section>
 
-      <div className="container-x space-y-20 py-16 sm:space-y-24 sm:py-20">
+      <div className="container-x space-y-10 py-6 sm:space-y-24 sm:py-20">
         {/* CATEGORIES */}
         <section>
           <SectionHeading eyebrow="Browse" title="Shop by category" action={<Link href="/categories" className="text-sm font-semibold text-neon-soft hover:text-fg">All categories →</Link>} />
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <div className="grid grid-cols-4 gap-2 sm:gap-4">
             {categories.map((c) => (
               <Link
                 key={c.id}
                 href={`/categories/${c.slug}`}
-                className="group surface relative overflow-hidden p-5 transition hover:border-neon/50 hover:shadow-glow"
+                className="group surface relative flex flex-col items-center overflow-hidden rounded-xl p-2 text-center transition hover:border-neon/50 hover:shadow-glow sm:items-start sm:rounded-[var(--radius-card)] sm:p-5 sm:text-left"
               >
                 <div className="absolute -right-6 -top-6 size-24 rounded-full bg-neon/10 blur-2xl transition group-hover:bg-neon/25" />
-                <DynamicIcon name={c.icon} className="size-7 text-neon-soft" />
-                <h3 className="mt-4 font-display text-base font-semibold sm:text-lg">{c.name}</h3>
-                <p className="mt-1 text-xs text-faint">{c._count.products} {c._count.products === 1 ? "product" : "products"}</p>
+                <DynamicIcon name={c.icon} className="size-6 text-neon-soft sm:size-7" />
+                <h3 className="mt-1.5 line-clamp-2 font-display text-[11px] font-semibold leading-tight sm:mt-4 sm:text-lg">{c.name}</h3>
+                <p className="mt-1 hidden text-xs text-faint sm:block">{c._count.products} {c._count.products === 1 ? "product" : "products"}</p>
               </Link>
             ))}
           </div>
@@ -136,10 +138,10 @@ export default async function HomePage() {
             <SectionHeading eyebrow="Special offers" title="Deals & promotions" />
             <div className="grid gap-4 md:grid-cols-2">
               {content.promotions.map((p) => (
-                <div key={p.id} className="relative overflow-hidden rounded-[var(--radius-card)] border border-neon/30 bg-gradient-to-br from-violet-deep/40 via-coal to-coal p-6 sm:p-8">
+                <div key={p.id} className="relative overflow-hidden rounded-[var(--radius-card)] border border-neon/30 bg-gradient-to-br from-violet-deep/40 via-coal to-coal p-4 sm:p-8">
                   <div className="absolute -right-10 -top-10 size-40 rounded-full bg-neon/25 blur-3xl" />
                   {p.badge && <span className="relative rounded-full border border-neon/40 bg-neon/15 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-neon-soft">{p.badge}</span>}
-                  <h3 className="relative mt-4 text-xl font-semibold sm:text-2xl">{p.title}</h3>
+                  <h3 className="relative mt-3 text-lg font-semibold sm:mt-4 sm:text-2xl">{p.title}</h3>
                   {p.description && <p className="relative mt-2 text-sm text-muted">{p.description}</p>}
                   <div className="relative mt-5 flex flex-wrap items-center gap-3">
                     {p.couponCode && (
@@ -195,18 +197,26 @@ export default async function HomePage() {
         )}
 
         {/* HOW IT WORKS */}
-        <section className="surface relative overflow-hidden p-6 sm:p-10">
+        <section className="surface relative overflow-hidden p-4 sm:p-10">
           <div className="absolute -bottom-20 left-1/3 size-72 rounded-full bg-violet/20 blur-3xl" aria-hidden />
           <SectionHeading eyebrow="How it works" title={settings.homepage.whyTitle} />
-          <ol className="relative grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              ["Choose", "Pick your game and package, then enter your Player ID."],
-              ["Pay with Fonepay", "Scan our QR from any bank or wallet app and pay the exact amount."],
-              ["Upload proof", "Upload your payment screenshot and transaction ID."],
-              ["Get delivered", "We verify your payment and deliver your top-up. Track it live."],
-            ].map(([t, d], i) => (
+          <ol className="relative grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+            {(pay.hasManual && !pay.hasOnline
+              ? [
+                  ["Choose", "Pick your game and package, then enter your Player ID."],
+                  ["Pay by QR", "Scan our QR from any bank or wallet app and pay the exact amount."],
+                  ["Upload proof", "Upload your payment screenshot and transaction ID."],
+                  ["Get delivered", "We verify your payment and deliver your top-up. Track it live."],
+                ]
+              : [
+                  ["Choose", "Pick your game and package, then enter your Player ID."],
+                  ["Pay online", "Pay securely online, or straight from your UP Wallet balance."],
+                  ["Confirmed", "Your payment is confirmed automatically in seconds."],
+                  ["Get delivered", "Your top-up is sent to your account. Track it live."],
+                ]
+            ).map(([t, d], i) => (
               <li key={t} className="relative">
-                <span className="font-display text-4xl font-bold text-neon/30">0{i + 1}</span>
+                <span className="font-display text-2xl font-bold text-neon/30 sm:text-4xl">0{i + 1}</span>
                 <h3 className="mt-2 font-semibold">{t}</h3>
                 <p className="mt-1 text-sm text-muted">{d}</p>
               </li>

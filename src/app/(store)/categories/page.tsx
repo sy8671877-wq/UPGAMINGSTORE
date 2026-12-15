@@ -8,9 +8,9 @@ export const metadata: Metadata = { title: "Categories" };
 export default async function CategoriesPage() {
   const categories = await listCategories();
   return (
-    <div className="container-x py-10 sm:py-14">
-      <p className="eyebrow mb-2">Browse</p>
-      <h1 className="text-3xl font-bold sm:text-4xl">Game categories</h1>
+    <div className="container-x py-5 sm:py-14">
+      <p className="eyebrow mb-2 hidden sm:block">Browse</p>
+      <h1 className="text-2xl font-bold sm:text-4xl">Game categories</h1>
       <div className="mt-10 grid gap-4 sm:grid-cols-2">
         {categories.map((c) => (
           <Link key={c.id} href={`/categories/${c.slug}`} className="group surface relative overflow-hidden p-6 transition hover:border-neon/50 hover:shadow-glow sm:p-8">

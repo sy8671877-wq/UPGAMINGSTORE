@@ -7,9 +7,8 @@ import { cn } from "@/lib/utils";
 export function ProductCard({ product, priority }: { product: ProductCardData; priority?: boolean }) {
   const prices = product.packages;
   const from = prices[0]?.pricePaisa;
-  const deal = product.deal;
   const soldOut = prices.length > 0 && prices.every((p) => p.stock === 0);
-  const hasLabel = !!product.cardLabel || (product.instant && !soldOut);
+  const hasLabel = !!product.cardLabel;
   return (
     <Link
       href={`/products/${product.slug}`}
@@ -19,19 +18,17 @@ export function ProductCard({ product, priority }: { product: ProductCardData; p
       <div className="relative aspect-square overflow-hidden sm:aspect-[4/3]">
         <ProductArt name={product.name} imageKey={product.imageKey} accent={product.accentColor} className="transition duration-500 group-hover:scale-105" size="responsive" />
         <div className="absolute inset-x-0 bottom-0 hidden h-1/2 bg-gradient-to-t from-coal to-transparent sm:block" />
-        {/* Corner tab: the product's own label, else "Instant" for automatically delivered products. */}
+        {/* Corner tab: the product's own short label, set in Admin → Products. */}
         {hasLabel && (
           <span
             data-testid="card-label"
             className="absolute left-0 top-0 z-10 flex max-w-[85%] items-center gap-0.5 truncate rounded-br-lg bg-info px-1.5 py-0.5 text-[9px] font-bold text-ink shadow sm:rounded-br-xl sm:px-2.5 sm:py-1 sm:text-xs"
           >
-            {!product.cardLabel && <Zap className="size-2.5 shrink-0 fill-current sm:size-3" />}
-            <span className="truncate">{product.cardLabel || "Instant"}</span>
+            <span className="truncate">{product.cardLabel}</span>
           </span>
         )}
         {/* Below the corner tab when there is one, so the two never overlap on narrow phone cards. */}
         <div className={cn("absolute right-1.5 flex gap-1 sm:right-3 sm:gap-1.5", hasLabel ? "top-6 sm:top-10" : "top-1.5 sm:top-3")}>
-          {deal && <span className="rounded-full bg-neon px-1.5 py-0.5 text-[9px] font-bold text-ink sm:px-2 sm:text-[11px]">DEAL</span>}
           {soldOut && <span className="rounded-full bg-coal-3 px-1.5 py-0.5 text-[9px] font-bold text-muted sm:px-2 sm:text-[11px]">SOLD OUT</span>}
         </div>
       </div>

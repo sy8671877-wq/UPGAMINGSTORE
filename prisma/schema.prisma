@@ -144,9 +144,6 @@ model Product {
   fulfillmentProvider String          @default("manual")
   // Player-name check shown on the product page: "botuwa:game:free-fire", "botuwa:product:mlbb" or null
   nameCheck           String?
-  // Store-card badges: "auto" (decided by the store), "show" or "hide" (staff choice)
-  instantBadge        String          @default("auto")
-  dealBadge           String          @default("auto")
   cardLabel           String? // short text in the card's top-left corner, e.g. "Auto Delivery"
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt

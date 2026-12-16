@@ -6,7 +6,7 @@ import { ProductArt } from "@/components/store/product-art";
 type Product = {
   id: string; name: string; slug: string; categoryId: string; status: string; shortDescription: string | null; description: string | null;
   instructions: string | null; deliveryTimeText: string | null; accentColor: string | null; sortOrder: number; isFeatured: boolean; isPopular: boolean; imageKey: string | null;
-  instantBadge: string; dealBadge: string; cardLabel: string | null;
+  cardLabel: string | null;
 };
 
 export function ProductForm({ product, categories }: { product?: Product; categories: { id: string; name: string }[] }) {
@@ -28,23 +28,9 @@ export function ProductForm({ product, categories }: { product?: Product; catego
           defaultValue={product?.cardLabel}
           maxLength={24}
           placeholder="e.g. Auto Delivery, Hot, New"
-          hint="Your own short text on the store card (about 15 letters fit on phones). Empty = shows “Instant” when the INSTANT badge is on."
+          hint="Your own short text on the store card (about 15 letters fit on phones). Empty = no label."
           className="md:col-span-2"
         />
-        <div className="grid grid-cols-2 gap-3 md:col-span-2">
-          <Sel
-            label="⚡ INSTANT badge on the card"
-            name="instantBadge"
-            defaultValue={product?.instantBadge ?? "auto"}
-            options={[["auto", "Automatic (when Delivery is automatic)"], ["show", "Always show"], ["hide", "Never show"]]}
-          />
-          <Sel
-            label="DEAL badge on the card"
-            name="dealBadge"
-            defaultValue={product?.dealBadge ?? "auto"}
-            options={[["auto", "Automatic (when a package has a compare-at price)"], ["show", "Always show"], ["hide", "Never show"]]}
-          />
-        </div>
         <div className="grid grid-cols-2 gap-3">
           <F label="Accent colour" name="accentColor" defaultValue={product?.accentColor ?? "#ffffff"} placeholder="#ffffff" hint="Card art colour when no image" />
           <F label="Sort order" name="sortOrder" type="number" defaultValue={product?.sortOrder ?? 0} />

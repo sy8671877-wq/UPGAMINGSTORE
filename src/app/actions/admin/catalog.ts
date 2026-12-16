@@ -76,8 +76,6 @@ const productSchema = z.object({
   cardLabel: z.string().max(24, "Card label: at most 24 characters").nullable(),
 });
 
-const BADGE_CHOICES = ["auto", "show", "hide"];
-
 export async function saveProductAction(_: FormState, fd: FormData) {
   let createdId: string | null = null;
   const res = await adminAction(P, async (user) => {
@@ -96,12 +94,7 @@ export async function saveProductAction(_: FormState, fd: FormData) {
       sortOrder: optInt(fd, "sortOrder") ?? 0,
       cardLabel: optStr(fd, "cardLabel")?.replace(/\s+/g, " ") ?? null,
     });
-    const badge = (key: string) => {
-      const v = str(fd, key) || "auto";
-      if (!BADGE_CHOICES.includes(v)) throw new AdminError("Choose Automatic, Always show or Never show for the badges.");
-      return v;
-    };
-    const flags = { isFeatured: bool(fd, "isFeatured"), isPopular: bool(fd, "isPopular"), instantBadge: badge("instantBadge"), dealBadge: badge("dealBadge") };
+    const flags = { isFeatured: bool(fd, "isFeatured"), isPopular: bool(fd, "isPopular") };
     const image = file(fd, "image");
     const imageKey = image ? (await storeUploadedImage(image, { visibility: "public", folder: "products", maxWidth: 1200 })).key : undefined;
 

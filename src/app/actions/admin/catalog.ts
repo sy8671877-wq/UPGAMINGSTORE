@@ -139,6 +139,9 @@ export async function savePackageAction(_: FormState, fd: FormData) {
     if (pricePaisa <= 0) throw new AdminError("Selling price must be more than zero.");
     const compareAtPaisa = money(fd, "compareAt", "Compare-at price", false);
     const costPaisa = money(fd, "cost", "Purchase cost", false) ?? 0;
+    const resellerPricePaisa = money(fd, "resellerPrice", "Reseller price", false) ?? null;
+    if (resellerPricePaisa !== null && resellerPricePaisa <= 0) throw new AdminError("Reseller price must be more than zero (leave it empty for none).");
+    if (resellerPricePaisa !== null && resellerPricePaisa > pricePaisa) throw new AdminError("Reseller price can't be higher than the selling price.");
     const maxPerOrder = optInt(fd, "maxPerOrder") ?? 10;
     if (maxPerOrder < 1 || maxPerOrder > 100) throw new AdminError("Max per order must be 1–100.");
     const trackStock = bool(fd, "trackStock");
@@ -148,6 +151,7 @@ export async function savePackageAction(_: FormState, fd: FormData) {
       pricePaisa,
       compareAtPaisa: compareAtPaisa && compareAtPaisa > pricePaisa ? compareAtPaisa : null,
       costPaisa,
+      resellerPricePaisa,
       isActive: bool(fd, "isActive"),
       sortOrder: optInt(fd, "sortOrder") ?? 0,
       maxPerOrder,
@@ -165,13 +169,14 @@ export async function savePackageAction(_: FormState, fd: FormData) {
           await tx.inventoryMovement.create({ data: { packageId: id, change: initial, stockAfter: initial, reason: "MANUAL_ADJUSTMENT", note: "Stock tracking enabled", actorId: user.id } });
         }
         await tx.productPackage.update({ where: { id }, data: { ...data, ...stockUpdate } });
-        const priceChanged = before.pricePaisa !== pricePaisa || before.costPaisa !== costPaisa;
+        const priceChanged = before.pricePaisa !== pricePaisa || before.costPaisa !== costPaisa || before.resellerPricePaisa !== resellerPricePaisa;
+        const np = (v: number | null) => (v === null ? "none" : String(v / 100));
         await audit({
           actorId: user.id,
           action: priceChanged ? "package.price" : "package.update",
           entityType: "ProductPackage",
           entityId: id,
-          summary: `Updated package ${data.name}${priceChanged ? ` — price ${before.pricePaisa / 100}→${pricePaisa / 100}, cost ${before.costPaisa / 100}→${costPaisa / 100}` : ""}`,
+          summary: `Updated package ${data.name}${priceChanged ? ` — price ${before.pricePaisa / 100}→${pricePaisa / 100}, cost ${before.costPaisa / 100}→${costPaisa / 100}, reseller ${np(before.resellerPricePaisa)}→${np(resellerPricePaisa)}` : ""}`,
         }, tx);
       });
       return "Package saved.";
@@ -179,7 +184,7 @@ export async function savePackageAction(_: FormState, fd: FormData) {
     const stock = trackStock ? optInt(fd, "initialStock") ?? 0 : null;
     const pkg = await db.productPackage.create({ data: { ...data, productId, stock } });
     if (stock !== null) await db.inventoryMovement.create({ data: { packageId: pkg.id, change: stock, stockAfter: stock, reason: "RESTOCK", note: "Initial stock", actorId: user.id } });
-    await audit({ actorId: user.id, action: "package.create", entityType: "ProductPackage", entityId: pkg.id, summary: `Added package ${pkg.name} at NPR ${pricePaisa / 100}` });
+    await audit({ actorId: user.id, action: "package.create", entityType: "ProductPackage", entityId: pkg.id, summary: `Added package ${pkg.name} at NPR ${pricePaisa / 100}${resellerPricePaisa !== null ? ` (reseller NPR ${resellerPricePaisa / 100})` : ""}` });
     return "Package added.";
   });
 }

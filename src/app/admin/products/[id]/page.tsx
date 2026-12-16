@@ -101,6 +101,7 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
                 <span className="min-w-40 font-semibold">{p.name}</span>
                 <span>{formatNpr(p.pricePaisa)}</span>
                 <span className="text-faint">cost {formatNpr(p.costPaisa)}</span>
+                {p.resellerPricePaisa !== null && <span className="text-neon-soft">reseller {formatNpr(p.resellerPricePaisa)}</span>}
                 <span className="text-faint">margin {formatNpr(p.pricePaisa - p.costPaisa)}</span>
                 <span>{p.stock === null ? <span className="text-faint">∞ stock</span> : <Badge tone={p.stock <= 3 ? "warning" : "neutral"}>{p.stock} in stock</Badge>}</span>
                 {!p.isActive && <Badge>hidden</Badge>}
@@ -208,13 +209,14 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
   );
 }
 
-function PackageFields({ p }: { p?: { name: string; description: string | null; pricePaisa: number; compareAtPaisa: number | null; costPaisa: number; stock: number | null; isActive: boolean; sortOrder: number; maxPerOrder: number; supplierProductCode: string | null } }) {
+function PackageFields({ p }: { p?: { name: string; description: string | null; pricePaisa: number; compareAtPaisa: number | null; costPaisa: number; resellerPricePaisa: number | null; stock: number | null; isActive: boolean; sortOrder: number; maxPerOrder: number; supplierProductCode: string | null } }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       <F label="Package name" name="name" defaultValue={p?.name} required placeholder="e.g. 520 Diamonds" className="sm:col-span-2 xl:col-span-3" />
       <F label="Selling price (NPR)" name="price" defaultValue={p ? paisaToNprString(p.pricePaisa) : ""} required placeholder="699" />
       <F label="Compare-at price (NPR)" name="compareAt" defaultValue={p?.compareAtPaisa ? paisaToNprString(p.compareAtPaisa) : ""} hint="Optional 'was' price" />
       <F label="Purchase cost (NPR) — admin only" name="cost" defaultValue={p ? paisaToNprString(p.costPaisa) : ""} />
+      <F label="Reseller price (NPR)" name="resellerPrice" defaultValue={p?.resellerPricePaisa ? paisaToNprString(p.resellerPricePaisa) : ""} hint="Only resellers see and pay this. Empty = normal price" />
       <F label="Max per order" name="maxPerOrder" type="number" defaultValue={p?.maxPerOrder ?? 10} min={1} max={100} />
       <F label="Sort order" name="sortOrder" type="number" defaultValue={p?.sortOrder ?? 0} />
       {p?.stock === null || !p ? <F label="Initial stock (if tracking)" name="initialStock" type="number" defaultValue={0} min={0} /> : <div />}

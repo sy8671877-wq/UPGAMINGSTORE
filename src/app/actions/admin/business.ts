@@ -85,6 +85,24 @@ export async function setCustomerActiveAction(_: FormState, fd: FormData) {
   });
 }
 
+/** Only staff decide who is a reseller (there is no application form). Removing it also revokes their API keys. */
+export async function setCustomerResellerAction(_: FormState, fd: FormData) {
+  return adminAction(PERMISSIONS.CUSTOMERS_MANAGE, async (user) => {
+    const id = str(fd, "id");
+    const on = str(fd, "reseller") === "true";
+    const target = await db.user.findUniqueOrThrow({ where: { id }, include: { role: true } });
+    if (target.role.name !== "customer") throw new AdminError("Only customer accounts can be resellers.");
+    if (on && !target.isActive) throw new AdminError("Re-enable this account before making it a reseller.");
+    if (target.isReseller === on) return on ? "Already a reseller." : "Not a reseller.";
+    await db.$transaction(async (tx) => {
+      await tx.user.update({ where: { id }, data: { isReseller: on, resellerSince: on ? new Date() : null } });
+      if (!on) await tx.resellerApiKey.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
+    });
+    await audit({ actorId: user.id, action: on ? "customer.reseller_on" : "customer.reseller_off", entityType: "User", entityId: id, summary: `${on ? "Made" : "Removed"} reseller: ${target.email}` });
+    return on ? "Now a reseller — they see reseller prices." : "Reseller removed. API keys revoked; normal prices from now on.";
+  });
+}
+
 /** Manual fallback when email isn't configured: staff create a one-time reset link and send it via WhatsApp/SMS. */
 export async function generateResetLinkAction(_: FormState, fd: FormData) {
   return adminAction(PERMISSIONS.CUSTOMERS_MANAGE, async (user) => {

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Package, UserCog, Wallet } from "lucide-react";
+import { BadgePercent, LayoutDashboard, Package, UserCog, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const ITEMS = [
@@ -12,11 +12,12 @@ const ITEMS = [
 ];
 
 /** Account sections. Phones: a 2×2 grid so every tab is visible; wide screens: a row, then a sidebar column. */
-export function AccountNav() {
+export function AccountNav({ isReseller = false }: { isReseller?: boolean }) {
   const path = usePathname();
+  const items = isReseller ? [...ITEMS, { href: "/account/reseller", label: "Reseller", icon: BadgePercent }] : ITEMS;
   return (
-    <nav className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-1" aria-label="Account">
-      {ITEMS.map((i) => {
+    <nav className={cn("grid grid-cols-2 gap-2.5 lg:grid-cols-1", isReseller ? "sm:grid-cols-5 [&>a:last-child]:col-span-2 sm:[&>a:last-child]:col-span-1" : "sm:grid-cols-4")} aria-label="Account">
+      {items.map((i) => {
         const active = i.href === "/account" ? path === i.href : path.startsWith(i.href);
         return (
           <Link

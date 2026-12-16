@@ -28,7 +28,8 @@ export async function quoteCartAction(input: unknown): Promise<PublicQuote | { e
     throw e;
   }
   const email = emailSchema.safeParse(parsed.data.email);
-  const quote = await quoteCart(parsed.data.items, { couponCode: parsed.data.couponCode, customerEmail: email.success ? email.data : null });
+  const user = await getCurrentUser();
+  const quote = await quoteCart(parsed.data.items, { couponCode: parsed.data.couponCode, customerEmail: email.success ? email.data : null, reseller: !!user?.isReseller });
   return publicQuote(quote);
 }
 

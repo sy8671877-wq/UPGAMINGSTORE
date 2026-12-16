@@ -33,6 +33,9 @@ type CreateOrderInput = {
   couponCode?: string | null;
   customerNote?: string | null;
   items: CartLineInput[];
+  /** Reseller API: the reseller's own order reference and the key that placed it. */
+  apiReference?: string | null;
+  apiKeyId?: string | null;
 };
 
 /**
@@ -63,7 +66,10 @@ export async function createOrder(input: CreateOrderInput) {
         const dup = await tx.order.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
         if (dup) return { ...dup, __duplicate: true as const };
 
-        const quote = await quoteCart(input.items, { couponCode: input.couponCode, customerEmail: input.customerEmail, tx });
+        // Reseller prices only for an account staff approved as a reseller (read here, never from the request).
+        const buyer = input.userId ? await tx.user.findUnique({ where: { id: input.userId }, select: { isReseller: true, isActive: true } }) : null;
+        const reseller = !!buyer?.isActive && !!buyer.isReseller;
+        const quote = await quoteCart(input.items, { couponCode: input.couponCode, customerEmail: input.customerEmail, tx, reseller });
         if (!quote.valid) throw new OrderError("Some items in your cart need attention.", { quote });
         if (input.couponCode && !quote.coupon) throw new OrderError(quote.couponError ?? "Coupon is not valid.", { quote });
         if (quote.totalPaisa <= 0) throw new OrderError("Order total must be greater than zero.");
@@ -111,6 +117,9 @@ export async function createOrder(input: CreateOrderInput) {
             couponCode: quote.coupon?.code ?? null,
             paymentMethod: method.code,
             customerNote: input.customerNote || null,
+            resellerPricing: quote.lines.some((l) => l.isResellerPrice),
+            apiReference: input.apiReference ?? null,
+            apiKeyId: input.apiKeyId ?? null,
             items: {
               create: quote.lines.map((l) => ({
                 productId: l.productId,

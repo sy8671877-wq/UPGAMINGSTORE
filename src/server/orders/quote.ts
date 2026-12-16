@@ -1,7 +1,7 @@
 import "server-only";
 import { db, type Tx } from "../db";
 import { validateFieldValues, type FieldValue } from "@/domain/input-fields";
-import { computeTotals, evaluateCoupon } from "@/domain/pricing";
+import { computeTotals, evaluateCoupon, unitPriceFor } from "@/domain/pricing";
 
 export type CartLineInput = { packageId: string; quantity: number; fields: Record<string, string> };
 
@@ -20,6 +20,8 @@ export type QuotedLine = {
   fieldValues: FieldValue[];
   fulfillmentMode: "MANUAL" | "AUTOMATIC";
   stock: number | null;
+  /** priced at the reseller price */
+  isResellerPrice: boolean;
   error?: string;
   fieldErrors?: Record<string, string>;
 };
@@ -36,11 +38,12 @@ export type Quote = {
 
 /**
  * Prices a cart from CURRENT database prices. Browser-submitted prices are never read.
- * Used both for the cart preview and inside the checkout transaction.
+ * Used both for the cart preview and inside the checkout transaction. `reseller` must come from the
+ * database (the signed-in user's account), never from the request.
  */
 export async function quoteCart(
   lines: CartLineInput[],
-  opts: { couponCode?: string | null; customerEmail?: string | null; tx?: Tx } = {},
+  opts: { couponCode?: string | null; customerEmail?: string | null; tx?: Tx; reseller?: boolean } = {},
 ): Promise<Quote> {
   const client = opts.tx ?? db;
   const ids = [...new Set(lines.map((l) => l.packageId))];
@@ -58,6 +61,7 @@ export async function quoteCart(
       continue;
     }
     const product = pkg.product;
+    const price = unitPriceFor(pkg, !!opts.reseller);
     const base: QuotedLine = {
       packageId: pkg.id,
       productId: product.id,
@@ -66,13 +70,14 @@ export async function quoteCart(
       imageKey: product.imageKey,
       accentColor: product.accentColor,
       packageName: pkg.name,
-      unitPricePaisa: pkg.pricePaisa,
+      unitPricePaisa: price.pricePaisa,
       unitCostPaisa: pkg.costPaisa,
       quantity: line.quantity,
-      lineTotalPaisa: pkg.pricePaisa * line.quantity,
+      lineTotalPaisa: price.pricePaisa * line.quantity,
       fieldValues: [],
       fulfillmentMode: product.fulfillmentMode,
       stock: pkg.stock,
+      isResellerPrice: price.isResellerPrice,
     };
     if (product.status !== "ACTIVE" || !pkg.isActive || !product.category.isActive) {
       base.error = "This item is currently unavailable.";
@@ -95,7 +100,9 @@ export async function quoteCart(
   let couponError: string | undefined;
   let discount = 0;
   const code = opts.couponCode?.trim().toUpperCase();
-  if (code) {
+  if (code && opts.reseller) {
+    couponError = "Coupons can't be used with reseller prices.";
+  } else if (code) {
     const c = await client.coupon.findUnique({ where: { code } });
     if (!c) couponError = "Coupon code not found.";
     else {
@@ -137,6 +144,7 @@ function emptyLine(line: CartLineInput, error: string): QuotedLine {
     fieldValues: [],
     fulfillmentMode: "MANUAL",
     stock: null,
+    isResellerPrice: false,
     error,
   };
 }

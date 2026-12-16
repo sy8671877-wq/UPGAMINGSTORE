@@ -18,6 +18,8 @@ export type SessionUser = {
   phone: string | null;
   role: string;
   permissions: string[];
+  /** approved reseller (pays reseller prices) */
+  isReseller: boolean;
 };
 
 export async function createSession(userId: string, isStaff: boolean) {
@@ -63,6 +65,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
     phone: u.phone,
     role: u.role.name,
     permissions: u.role.permissions,
+    isReseller: u.isReseller,
   };
 });
 

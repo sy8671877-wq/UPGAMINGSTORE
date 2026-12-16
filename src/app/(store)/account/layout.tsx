@@ -8,7 +8,7 @@ export default async function AccountLayout({ children }: { children: React.Reac
       <p className="eyebrow mb-2">My account</p>
       <h1 className="text-3xl font-bold">Hi, {user.name.split(" ")[0]}</h1>
       <div className="mt-8 grid gap-8 lg:grid-cols-[220px_1fr]">
-        <AccountNav />
+        <AccountNav isReseller={user.isReseller} />
         <div className="min-w-0">{children}</div>
       </div>
     </div>

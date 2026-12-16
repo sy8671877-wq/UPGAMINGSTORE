@@ -37,6 +37,9 @@ model User {
   // Store-credit wallet. Changed ONLY through src/server/wallet (ledger row + balance in one
   // transaction). A database CHECK keeps it from ever going below zero.
   walletBalancePaisa Int  @default(0)
+  // Reseller: set ONLY by staff (audited). Resellers pay ProductPackage.resellerPricePaisa where set.
+  isReseller    Boolean   @default(false)
+  resellerSince DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -52,6 +55,7 @@ model User {
   inventoryMoves  InventoryMovement[]
   walletTransactions WalletTransaction[] @relation("WalletOwner")
   walletActions      WalletTransaction[] @relation("WalletActor")
+  apiKeys            ResellerApiKey[]
 
   @@index([roleId])
 }
@@ -158,6 +162,7 @@ model ProductPackage {
   name                String // e.g. "520 Diamonds"
   description         String?
   pricePaisa          Int // selling price
+  resellerPricePaisa  Int? // price for approved resellers; null = they pay the normal price
   compareAtPaisa      Int? // optional "was" price for offers
   costPaisa           Int       @default(0) // purchase cost — ADMIN ONLY, never sent to customers
   stock               Int? // null = unlimited / not tracked
@@ -291,6 +296,10 @@ model Order {
   paymentMethod      String // payment method code, e.g. "fonepay_qr"
   customerNote       String?
   deliveryNote       String? // customer-visible delivery note (latest)
+  resellerPricing    Boolean     @default(false) // priced with reseller prices (snapshot)
+  apiReference       String? // the reseller's own reference when placed through the reseller API
+  apiKeyId           String?
+  apiKey             ResellerApiKey? @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
   paymentVerifiedAt  DateTime? // revenue is recognised only once this is set
   completedAt        DateTime?
   cancelledAt        DateTime?
@@ -306,6 +315,7 @@ model Order {
   refunds        Refund[]
   walletTransactions WalletTransaction[]
 
+  @@unique([userId, apiReference])
   @@index([userId])
   @@index([kind, status])
   @@index([status])
@@ -692,4 +702,23 @@ model WalletTransaction {
 
   @@index([userId, createdAt])
   @@index([orderId])
+}
+
+// ───────────────────────────── Reseller API ─────────────────────────────
+
+/// A reseller's API key. Only a SHA-256 hash is stored; the key is shown once when it is created.
+model ResellerApiKey {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  prefix     String // first characters, to recognise the key in lists ("upg_live_ab12…")
+  keyHash    String    @unique
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  orders Order[]
+
+  @@index([userId])
 }

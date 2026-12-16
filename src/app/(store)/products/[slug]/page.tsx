@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Clock, ShieldCheck, Wallet } from "lucide-react";
+import { BadgePercent, Clock, ShieldCheck, Wallet } from "lucide-react";
 import { getProductBySlug } from "@/server/catalog/queries";
 import { getSettings } from "@/server/settings";
 import { ProductArt } from "@/components/store/product-art";
@@ -89,10 +89,21 @@ export default async function ProductPage({ params }: { params: Params }) {
   const { slug } = await params;
   const [product, settings, pay, user] = await Promise.all([getProductBySlug(slug), getSettings(), getStorePaymentSummary(), getCurrentUser()]);
   if (!product) notFound();
-  const [buyMethods, wallet] = await Promise.all([
+  const [buyMethods, wallet, resellerPrices] = await Promise.all([
     getBuyMethods(!!user),
     user ? db.user.findUnique({ where: { id: user.id }, select: { walletBalancePaisa: true } }) : null,
+    // Reseller prices are only ever loaded for an approved reseller's own page view.
+    user?.isReseller
+      ? db.productPackage.findMany({ where: { productId: product.id, resellerPricePaisa: { not: null } }, select: { id: true, resellerPricePaisa: true } })
+      : [],
   ]);
+  // Resellers see their price, with the normal price shown as the "was" price. The server prices the
+  // order the same way (orders/quote.ts), so this is display only.
+  const rp = new Map(resellerPrices.map((r) => [r.id, r.resellerPricePaisa!]));
+  const packages = product.packages.map((p) => {
+    const r = rp.get(p.id);
+    return r !== undefined && r < p.pricePaisa ? { ...p, pricePaisa: r, compareAtPaisa: p.pricePaisa } : r !== undefined ? { ...p, pricePaisa: r } : p;
+  });
   const buy = {
     signedIn: !!user,
     methods: buyMethods,
@@ -139,6 +150,11 @@ export default async function ProductPage({ params }: { params: Params }) {
             </div>
           </div>
           {product.shortDescription && <p className="mt-3 hidden text-muted sm:block">{product.shortDescription}</p>}
+          {user?.isReseller && (
+            <p className="mt-3 inline-flex items-center gap-2 rounded-full border border-neon/40 bg-neon/10 px-3 py-1 text-xs font-semibold text-fg" data-testid="reseller-badge">
+              <BadgePercent className="size-3.5 text-neon-soft" /> {rp.size > 0 ? "Reseller prices shown" : "Reseller account — normal prices on this product"}
+            </p>
+          )}
           <ul className="mt-4 flex flex-wrap gap-2 text-xs text-muted lg:hidden">
             <li className="flex items-center gap-1.5 rounded-full border border-line bg-coal-2 px-3 py-1.5">
               <Clock className="size-3.5 text-neon-soft" />{buy.delivery}
@@ -150,7 +166,7 @@ export default async function ProductPage({ params }: { params: Params }) {
 
           <div className="mt-6 sm:mt-8">
             <OrderForm
-              instructions={[product.instructions, settings.checkout.orderInstructions].filter((t): t is string => !!t)} product={{ name: product.name, slug: product.slug }} packages={product.packages} fields={product.inputFields} nameCheck={!!parseNameCheck(product.nameCheck) && !!getBotuwaConfig()} nameCheckNeedsZone={parseNameCheck(product.nameCheck)?.key === "mlbb"} buy={buy}
+              instructions={[product.instructions, settings.checkout.orderInstructions].filter((t): t is string => !!t)} product={{ name: product.name, slug: product.slug }} packages={packages} fields={product.inputFields} nameCheck={!!parseNameCheck(product.nameCheck) && !!getBotuwaConfig()} nameCheckNeedsZone={parseNameCheck(product.nameCheck)?.key === "mlbb"} buy={buy}
             />
           </div>
 

@@ -41,3 +41,9 @@ export function computeTotals(lines: PricedLine[], discountPaisa = 0) {
   const discount = Math.max(0, Math.min(discountPaisa, subtotalPaisa));
   return { subtotalPaisa, discountPaisa: discount, totalPaisa: subtotalPaisa - discount };
 }
+
+/** Price one unit for this buyer: approved resellers pay the package's reseller price where one is set. */
+export function unitPriceFor(pkg: { pricePaisa: number; resellerPricePaisa: number | null }, reseller: boolean): { pricePaisa: number; isResellerPrice: boolean } {
+  if (reseller && pkg.resellerPricePaisa !== null && pkg.resellerPricePaisa > 0) return { pricePaisa: pkg.resellerPricePaisa, isResellerPrice: true };
+  return { pricePaisa: pkg.pricePaisa, isResellerPrice: false };
+}

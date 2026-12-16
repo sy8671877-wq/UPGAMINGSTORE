@@ -6,7 +6,7 @@ import { hasPermission, PERMISSIONS } from "@/server/auth/permissions";
 import { db } from "@/server/db";
 import { ActionForm } from "@/components/admin/action-form";
 import { F, PageHeader, Panel, StatCard, Table } from "@/components/admin/ui";
-import { generateResetLinkAction, setCustomerActiveAction } from "@/app/actions/admin/business";
+import { generateResetLinkAction, setCustomerActiveAction, setCustomerResellerAction } from "@/app/actions/admin/business";
 import { adjustWalletAction } from "@/app/actions/admin/wallet";
 import { Sel } from "@/components/admin/ui";
 import { WALLET_TX_LABELS } from "@/domain/wallet";
@@ -28,7 +28,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   return (
     <div className="space-y-6">
       <Link href="/admin/customers" className="inline-flex items-center gap-1 text-sm text-muted hover:text-fg"><ArrowLeft className="size-4" /> Customers</Link>
-      <PageHeader title={customer.name} description={<>{customer.email} · {customer.phone} · {customer.isActive ? <Badge tone="success">active</Badge> : <Badge tone="danger">disabled</Badge>}</>} />
+      <PageHeader title={customer.name} description={<>{customer.email} · {customer.phone} · {customer.isActive ? <Badge tone="success">active</Badge> : <Badge tone="danger">disabled</Badge>}{customer.isReseller && <> <Badge tone="info">reseller</Badge></>}</>} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <StatCard label="Wallet balance" value={formatNpr(customer.walletBalancePaisa)} />
         <StatCard label="Orders" value={customer.orders.length} />
@@ -97,6 +97,23 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 {customer.disabledReason && <p className="mb-3 text-sm text-muted">Reason: {customer.disabledReason}</p>}
                 <ActionForm action={setCustomerActiveAction} submitLabel="Re-enable account" variant="success">
                   <input type="hidden" name="id" value={customer.id} /><input type="hidden" name="active" value="true" />
+                </ActionForm>
+              </>
+            )}
+          </Panel>
+          <Panel title="Reseller">
+            {customer.isReseller ? (
+              <>
+                <p className="mb-3 text-sm text-muted">Reseller since {customer.resellerSince ? formatDateTime(customer.resellerSince).split(",")[0] : "—"}. They pay each package&apos;s reseller price and can use the Reseller API.</p>
+                <ActionForm action={setCustomerResellerAction} submitLabel="Remove reseller" variant="danger" confirm="Remove reseller access? Their API keys stop working.">
+                  <input type="hidden" name="id" value={customer.id} /><input type="hidden" name="reseller" value="false" />
+                </ActionForm>
+              </>
+            ) : (
+              <>
+                <p className="mb-3 text-sm text-muted">Resellers see and pay the reseller price you set on each package (Products → package → Reseller price), and can use the Reseller API. Coupons don&apos;t apply to reseller prices.</p>
+                <ActionForm action={setCustomerResellerAction} submitLabel="Make reseller" variant="success" confirm="Give this customer reseller prices?">
+                  <input type="hidden" name="id" value={customer.id} /><input type="hidden" name="reseller" value="true" />
                 </ActionForm>
               </>
             )}

@@ -36,7 +36,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
               <td className="text-muted">{u.phone}</td>
               <td>{u._count.orders}</td>
               <td className="text-xs text-faint">{formatDate(u.createdAt)}</td>
-              <td>{u.isActive ? <Badge tone="success">active</Badge> : <Badge tone="danger">disabled</Badge>}</td>
+              <td>{u.isActive ? <Badge tone="success">active</Badge> : <Badge tone="danger">disabled</Badge>}{u.isReseller && <Badge tone="info" className="ml-1">reseller</Badge>}</td>
             </tr>
           ))}
           {users.length === 0 && <tr><td colSpan={6} className="py-10 text-center text-muted">No customers found.</td></tr>}

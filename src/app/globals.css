@@ -118,6 +118,8 @@
   .prose-store ul { list-style: disc; padding-left: 1.25rem; margin: 0.75rem 0; }
   .prose-store li { margin: 0.35rem 0; }
   .prose-store strong { color: var(--color-fg); }
+  .prose-store a { color: var(--color-fg); text-decoration: underline; text-underline-offset: 3px; }
+  .prose-store a:hover { color: var(--color-neon-soft); }
 }
 
 @media (prefers-reduced-motion: reduce) {

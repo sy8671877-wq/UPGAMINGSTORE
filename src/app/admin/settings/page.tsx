@@ -36,7 +36,6 @@ export default async function SettingsPage() {
             <F label="Support email" name="supportEmail" type="email" defaultValue={s.contact.supportEmail} />
             <F label="Support phone" name="supportPhone" defaultValue={s.contact.supportPhone} />
             <F label="WhatsApp number (with country code)" name="whatsapp" defaultValue={s.contact.whatsapp} placeholder="+97798XXXXXXXX" />
-            <F label="Support hours" name="supportHours" defaultValue={s.contact.supportHours} />
             <F label="Facebook URL" name="facebook" defaultValue={s.social.facebook} placeholder="https://facebook.com/…" />
             <F label="Instagram URL" name="instagram" defaultValue={s.social.instagram} />
             <F label="TikTok URL" name="tiktok" defaultValue={s.social.tiktok} />

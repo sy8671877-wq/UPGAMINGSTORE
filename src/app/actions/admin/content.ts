@@ -38,7 +38,7 @@ export async function saveStoreSettingsAction(_: FormState, fd: FormData) {
       address: str(fd, "address"),
       aboutText: str(fd, "aboutText"),
     });
-    await saveSetting("contact", { supportEmail: str(fd, "supportEmail"), supportPhone: str(fd, "supportPhone"), whatsapp: str(fd, "whatsapp"), supportHours: str(fd, "supportHours") });
+    await saveSetting("contact", { supportEmail: str(fd, "supportEmail"), supportPhone: str(fd, "supportPhone"), whatsapp: str(fd, "whatsapp"), supportHours: s.contact.supportHours });
     await saveSetting("social", {
       facebook: httpsOrEmpty(fd, "facebook"), instagram: httpsOrEmpty(fd, "instagram"), tiktok: httpsOrEmpty(fd, "tiktok"),
       youtube: httpsOrEmpty(fd, "youtube"), discord: httpsOrEmpty(fd, "discord"),

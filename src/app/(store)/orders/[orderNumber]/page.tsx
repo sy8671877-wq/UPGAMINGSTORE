@@ -1,3 +1,4 @@
+import { SITE_FACTS } from "@/server/site-info";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckCircle2, Clock, Copy, Lock, MessageSquare } from "lucide-react";
@@ -150,7 +151,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
             deliveryNote={order.deliveryNote}
             items={order.items}
             paymentRef={order.payments[0]?.transactionReference ?? null}
-            supportHours={settings.contact.supportHours}
+            supportHours={SITE_FACTS.hours.text}
           />
         </div>
       ) : (

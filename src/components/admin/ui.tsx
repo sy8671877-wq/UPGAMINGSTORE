@@ -107,7 +107,8 @@ export function Sel({ label, name, options, defaultValue, className }: { label: 
   return (
     <label className={cn("block space-y-1.5", className)}>
       <span className="text-xs font-medium text-muted">{label}</span>
-      <select name={name} defaultValue={defaultValue} className={inputClass}>
+      {/* keyed by the saved value: after a save, React resets the form to the select's FIRST default, so remount it with the new one */}
+      <select key={defaultValue ?? ""} name={name} defaultValue={defaultValue} className={inputClass}>
         {options.map(([v, l]) => (
           <option key={v} value={v}>{l}</option>
         ))}

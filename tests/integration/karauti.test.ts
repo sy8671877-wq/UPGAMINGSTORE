@@ -384,6 +384,18 @@ describe("Karauti automatic delivery (real database, fake Karauti)", () => {
     await expect(db.productPackage.update({ where: { id: lite }, data: { supplierProvider: "acme" } })).rejects.toThrow();
   });
 
+  it("store cards say INSTANT only for products delivered through a service that is set up", async () => {
+    const { listProducts } = await import("@/server/catalog/queries");
+    const find = async () => (await listProducts({ q: `KT Free Fire Level Up Pass ${tag}` }))[0];
+    expect((await find())?.instant).toBe(true);
+    const card = (await find()) as Record<string, unknown>;
+    expect(card.fulfillmentProvider).toBeUndefined(); // the supplier is not sent to the browser
+    const key = process.env.KARAUTI_SECRET_KEY;
+    delete process.env.KARAUTI_SECRET_KEY; // not set up → no promise of instant delivery
+    expect((await find())?.instant).toBe(false);
+    process.env.KARAUTI_SECRET_KEY = key;
+  });
+
   it("without Karauti keys the order is left to staff with a note", async () => {
     delete process.env.KARAUTI_SECRET_KEY;
     const order = await paidOrder([{ packageId: ids.pkg, fields: { player_id: "1212121212" } }]);

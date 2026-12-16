@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { db } from "../db";
 import type { Prisma } from "@/generated/prisma/client";
+import { getSupplier } from "../fulfillment/suppliers";
 
 // Customer-facing selects NEVER include costPaisa or supplier codes.
 export const publicPackageSelect = {
@@ -27,6 +28,8 @@ export const publicProductCardSelect = {
   isPopular: true,
   deliveryTimeText: true,
   createdAt: true,
+  fulfillmentMode: true,
+  fulfillmentProvider: true,
   category: { select: { name: true, slug: true } },
   packages: {
     where: { isActive: true },
@@ -35,7 +38,13 @@ export const publicProductCardSelect = {
   },
 } satisfies Prisma.ProductSelect;
 
-export type ProductCardData = Prisma.ProductGetPayload<{ select: typeof publicProductCardSelect }>;
+type ProductCardRow = Prisma.ProductGetPayload<{ select: typeof publicProductCardSelect }>;
+/** `instant`: delivered automatically through a service that is set up on this server (shown as an INSTANT badge). */
+export type ProductCardData = Omit<ProductCardRow, "fulfillmentMode" | "fulfillmentProvider"> & { instant: boolean };
+
+function toCard({ fulfillmentMode, fulfillmentProvider, ...p }: ProductCardRow): ProductCardData {
+  return { ...p, instant: fulfillmentMode === "AUTOMATIC" && !!getSupplier(fulfillmentProvider)?.configured() };
+}
 
 const visibleProduct = { status: "ACTIVE", category: { isActive: true } } satisfies Prisma.ProductWhereInput;
 
@@ -66,7 +75,7 @@ export async function listProducts(opts: {
       : opts.sort === "name"
         ? [{ name: "asc" }]
         : [{ isPopular: "desc" }, { sortOrder: "asc" }, { name: "asc" }];
-  const products = await db.product.findMany({ where, orderBy, take: opts.take, select: publicProductCardSelect });
+  const products = (await db.product.findMany({ where, orderBy, take: opts.take, select: publicProductCardSelect })).map(toCard);
   if (opts.sort === "price_asc" || opts.sort === "price_desc") {
     const min = (p: ProductCardData) => p.packages[0]?.pricePaisa ?? Number.MAX_SAFE_INTEGER;
     products.sort((a, b) => (opts.sort === "price_asc" ? min(a) - min(b) : min(b) - min(a)));

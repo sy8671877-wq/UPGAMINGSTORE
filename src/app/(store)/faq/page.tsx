@@ -3,11 +3,14 @@ import { getFaqs } from "@/server/content/queries";
 import { ContentPage } from "@/components/store/content-page";
 import { ButtonLink } from "@/components/ui/button";
 import { pageMeta } from "@/server/seo";
+import { getPaymentWording } from "@/server/payments/wording";
 import type { FAQPage } from "schema-dts";
 import { JsonLd } from "@/components/json-ld";
 
 export async function generateMetadata() {
-  return pageMeta({ title: "FAQ", path: "/faq", description: "Answers to common questions about {store}: paying with Fonepay QR, finding your player ID, delivery times, refunds and order tracking." });
+  const { hasOnline } = await getPaymentWording();
+  const paying = hasOnline ? "paying with Fonepay QR, eSewa or Khalti" : "paying with Fonepay QR";
+  return pageMeta({ title: "FAQ", path: "/faq", description: `Answers to common questions about {store}: ${paying}, finding your player ID, delivery times, refunds and order tracking.` });
 }
 
 export default async function FaqPage() {

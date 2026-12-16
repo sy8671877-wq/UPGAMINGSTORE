@@ -7,18 +7,29 @@ export function ProductArt({
   accent,
   className,
   size = "md",
+  priority = false,
 }: {
   name: string;
   imageKey?: string | null;
   accent?: string | null;
   className?: string;
   size?: "sm" | "md" | "lg" | "responsive";
+  /** The main above-the-fold image: load it right away instead of lazily (better LCP). */
+  priority?: boolean;
 }) {
   const url = mediaUrl(imageKey);
   const color = accent && /^#[0-9a-f]{6}$/i.test(accent) ? accent : "#ffffff";
   if (url) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt={name} className={cn("h-full w-full object-cover", className)} loading="lazy" />;
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={url}
+        alt={name}
+        className={cn("h-full w-full object-cover", className)}
+        loading={priority ? "eager" : "lazy"}
+        fetchPriority={priority ? "high" : undefined}
+      />
+    );
   }
   const initials = name
     .split(/\s+/)

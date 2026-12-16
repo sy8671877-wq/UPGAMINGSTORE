@@ -61,7 +61,7 @@ export const DEFAULT_SETTINGS: Settings = {
     panNumber: "",
     address: "Kathmandu, Nepal",
     aboutText:
-      "UP Gaming Store is a Nepal-based digital store for game top-ups, gift cards and gaming subscriptions. Every order is checked and delivered by a real member of our team, and every payment is verified by hand before anything is sent.",
+      "UP Gaming Store is a Nepal-based digital store for game top-ups, gift cards and gaming subscriptions. Online payments are confirmed automatically, payment screenshots are checked by our team, and nothing is delivered before a payment is confirmed. You can follow every order until it is delivered.",
   },
   contact: { supportEmail: "", supportPhone: "", whatsapp: "", supportHours: "Every day, 9:00 AM – 10:00 PM (NPT)" },
   social: { facebook: "", instagram: "", tiktok: "", youtube: "", discord: "" },

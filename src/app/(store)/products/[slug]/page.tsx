@@ -11,6 +11,7 @@ import { getBuyMethods, getStorePaymentSummary } from "@/server/payments/summary
 import { getCurrentUser } from "@/server/auth/session";
 import { db } from "@/server/db";
 import { absoluteUrl, pageMeta } from "@/server/seo";
+import { getPaymentWording } from "@/server/payments/wording";
 import { formatNpr, paisaToNprString } from "@/lib/money";
 import type { BreadcrumbList, Product, WithContext } from "schema-dts";
 import { JsonLd } from "@/components/json-ld";
@@ -20,7 +21,7 @@ import { mediaUrl } from "@/lib/utils";
 type Params = Promise<{ slug: string }>;
 
 export async function generateMetadata({ params }: { params: Params }) {
-  const p = await getProductBySlug((await params).slug);
+  const [p, w] = await Promise.all([getProductBySlug((await params).slug), getPaymentWording()]);
   if (!p) return { title: "Product not found", robots: { index: false } };
   const from = p.packages.length ? Math.min(...p.packages.map((k) => k.pricePaisa)) : null;
   const lead = p.shortDescription?.trim().replace(/[.!]?$/, ".") ?? "";
@@ -32,7 +33,7 @@ export async function generateMetadata({ params }: { params: Params }) {
         ? `${p.name} Top Up Nepal${from !== null ? ` – from ${formatNpr(from)}` : ""}`
         : `${p.name}${from !== null ? ` from ${formatNpr(from)}` : ""}`,
     path: `/products/${p.slug}`,
-    description: [`Buy ${p.name} in Nepal${price} at {store}.`, lead, "Pay with Fonepay QR.", delivery.trim()],
+    description: [`Buy ${p.name} in Nepal${price} at {store}.`, lead, w.payWith, delivery.trim()],
     image: mediaUrl(p.imageKey),
   });
 }
@@ -113,7 +114,7 @@ export default async function ProductPage({ params }: { params: Params }) {
         <aside className="hidden space-y-5 lg:sticky lg:top-24 lg:block lg:self-start">
           <div className="overflow-hidden rounded-[var(--radius-card)] border border-line shadow-glow">
             <div className="aspect-square">
-              <ProductArt name={product.name} imageKey={product.imageKey} accent={product.accentColor} size="lg" />
+              <ProductArt name={product.name} imageKey={product.imageKey} accent={product.accentColor} size="lg" priority />
             </div>
           </div>
           <div className="surface space-y-3 p-5 text-sm">
@@ -130,7 +131,7 @@ export default async function ProductPage({ params }: { params: Params }) {
         <div>
           <div className="flex items-center gap-4">
             <div className="size-16 shrink-0 overflow-hidden rounded-2xl border border-line lg:hidden">
-              <ProductArt name={product.name} imageKey={product.imageKey} accent={product.accentColor} size="sm" />
+              <ProductArt name={product.name} imageKey={product.imageKey} accent={product.accentColor} size="sm" priority />
             </div>
             <div className="min-w-0">
               <p className="eyebrow">{product.category.name}</p>

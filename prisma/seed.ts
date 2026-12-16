@@ -198,9 +198,9 @@ async function main() {
   if ((await prisma.faq.count()) === 0) {
     await prisma.faq.createMany({
       data: [
-        { question: "How long does delivery take?", answer: "Most top-ups are delivered within 10–30 minutes after our team verifies your payment, during support hours. Gift cards can take up to a few hours.", sortOrder: 0 },
-        { question: "How do I pay?", answer: "After placing an order you'll see our Fonepay QR. Pay the exact amount from any bank or wallet app, then upload the payment screenshot and transaction ID on the order page.", sortOrder: 1 },
-        { question: "Is my payment confirmed automatically?", answer: "No. Every payment is checked by a team member before your order is processed. You'll see the status change on your order page.", sortOrder: 2 },
+        { question: "How long does delivery take?", answer: "Most top-ups are delivered within 10–30 minutes after your payment is confirmed. Gift cards can take up to a few hours. Each product page shows its usual delivery time, and your order page shows live status.", sortOrder: 0 },
+        { question: "How do I pay?", answer: "Choose a payment method when you buy; checkout shows the ones available right now. Online payment lets you pay by Fonepay QR, eSewa or Khalti and is confirmed automatically. With the manual Fonepay QR, pay the exact amount and upload the screenshot and transaction ID on your order page. Signed-in customers can also pay from their wallet.", sortOrder: 1 },
+        { question: "Is my payment confirmed automatically?", answer: "Online payments (Fonepay QR, eSewa or Khalti) are confirmed automatically within seconds. If you pay with the manual Fonepay QR and upload a screenshot, a team member checks it before your order is processed. Your order page always shows the current status.", sortOrder: 2 },
         { question: "Do you need my game password?", answer: "Never. We only need your Player ID (and Server/Zone ID where the game requires it). Never share your password with anyone.", sortOrder: 3 },
         { question: "What if I entered the wrong Player ID?", answer: "Contact support immediately with your order number. If the top-up hasn't been delivered yet we can correct it. Delivered top-ups cannot be reversed.", sortOrder: 4 },
         { question: "Can I get a refund?", answer: "If we cannot deliver your order, you'll get a full refund. See our Refund Policy for details.", sortOrder: 5 },

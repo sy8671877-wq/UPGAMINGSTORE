@@ -11,14 +11,15 @@ import { mediaUrl } from "@/lib/utils";
 import { LogoMark } from "@/components/store/logo";
 import { getStorePaymentSummary } from "@/server/payments/summary";
 import { pageMeta } from "@/server/seo";
+import { getPaymentWording } from "@/server/payments/wording";
 
 export async function generateMetadata() {
-  const [s, top] = await Promise.all([getSettings(), listProducts({ take: 3 })]);
+  const [s, top, w] = await Promise.all([getSettings(), listProducts({ take: 3 }), getPaymentWording()]);
   const names = top.length ? `${top.map((p) => p.name).join(", ")} and more.` : "";
   const meta = await pageMeta({
     title: s.store.storeName,
     path: "/",
-    description: ["{store}: game top-ups, gift cards and gaming subscriptions in Nepal at NPR prices.", names, "Pay with Fonepay QR and track every order."],
+    description: ["{store}: game top-ups, gift cards and gaming subscriptions in Nepal at NPR prices.", names, `${w.payWith.replace(/\.$/, "")}${w.payWith ? " and track" : "Track"} every order.`],
   });
   // The home title already starts with the store name, so the share tags use it as is
   // (pageMeta would add " · <store name>" again).

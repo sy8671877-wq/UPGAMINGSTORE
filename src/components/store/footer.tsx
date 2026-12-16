@@ -7,7 +7,7 @@ function safeUrl(u: string) {
   return /^https:\/\//i.test(u) ? u : null;
 }
 
-export function Footer({ settings, categories }: { settings: Settings; categories: { name: string; slug: string }[] }) {
+export function Footer({ settings, categories, paymentNote }: { settings: Settings; categories: { name: string; slug: string }[]; paymentNote: string }) {
   const { store, contact, social } = settings;
   const socials = (
     [
@@ -24,7 +24,7 @@ export function Footer({ settings, categories }: { settings: Settings; categorie
       <div className="container-x grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr]">
         <div>
           <Logo name={store.storeName} />
-          <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted">{store.tagline}. Fonepay QR payments, verified by hand and delivered by our team.</p>
+          <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted">{store.tagline}.{paymentNote && ` ${paymentNote}`}</p>
           {socials.length > 0 && (
             <div className="mt-5 flex flex-wrap gap-2">
               {socials.map(([label, url]) => (

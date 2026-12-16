@@ -19,7 +19,7 @@ const TRANSITIONS: Record<OrderStatusValue, OrderStatusValue[]> = {
   PENDING_VERIFICATION: ["PAID", "REJECTED", "PENDING_PAYMENT", "CANCELLED"],
   PAID: ["PROCESSING", "COMPLETED", "REFUNDED"],
   PROCESSING: ["COMPLETED", "PAID", "REFUNDED"],
-  COMPLETED: ["REFUNDED"],
+  COMPLETED: [], // delivered: final, can't be refunded (store rule)
   REJECTED: ["PENDING_PAYMENT"],
   CANCELLED: [],
   REFUNDED: [],

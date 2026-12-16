@@ -17,7 +17,7 @@ describe("order status machine", () => {
   it("treats cancelled/refunded as terminal", () => {
     expect(canTransition("CANCELLED", "PAID")).toBe(false);
     expect(canTransition("REFUNDED", "COMPLETED")).toBe(false);
-    expect(canTransition("COMPLETED", "REFUNDED")).toBe(true);
+    expect(canTransition("COMPLETED", "REFUNDED")).toBe(false); // delivered orders are final
   });
   it("generates well-formed order numbers", () => {
     const n = generateOrderNumber(new Date("2026-12-13T20:00:00Z"));

@@ -43,7 +43,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   const nextOptions = allowedNextStatuses(status).filter((s) => MANUAL_STATUS_TARGETS.includes(s) && (s !== "PAID" || status === "PROCESSING"));
   const refunded = order.refunds.reduce((s, r) => s + r.amountPaisa, 0);
   const cost = order.items.reduce((s, i) => s + i.unitCostPaisa * i.quantity, 0);
-  const canRefund = can(PERMISSIONS.REFUNDS_MANAGE) && ["PAID", "PROCESSING", "COMPLETED"].includes(status) && refunded < order.totalPaisa;
+  const canRefund = can(PERMISSIONS.REFUNDS_MANAGE) && ["PAID", "PROCESSING"].includes(status) && refunded < order.totalPaisa; // completed orders can't be refunded
 
   return (
     <div>

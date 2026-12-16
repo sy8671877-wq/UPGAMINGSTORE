@@ -183,15 +183,15 @@ describe("wallet (real database)", () => {
     await expect(recordRefund({ orderId: guest.id, actorId: ids.adminId, amountPaisa: 3500, method: "wallet", reason: "x" })).rejects.toThrow(/Guest/);
     expect(await db.refund.count({ where: { orderId: guest.id } })).toBe(0);
 
-    // Top-up refunded to the bank: money leaves the wallet; can't be refunded "to the wallet".
-    await expect(recordRefund({ orderId: topup.id, actorId: ids.adminId, amountPaisa: 1000, method: "wallet", reason: "x" })).rejects.toThrow(/cannot be refunded to the wallet/);
-    await recordRefund({ orderId: topup.id, actorId: ids.adminId, amountPaisa: 4000, method: "Bank transfer", reason: "Customer asked" });
-    expect(await balance(u.id)).toBe(6000);
-    // More than what is left in the wallet: refused, nothing recorded.
-    const spend = await purchase(u.id, 50);
-    await wallet.payOrderFromWallet({ orderId: spend.id, userId: u.id });
-    await expect(recordRefund({ orderId: topup.id, actorId: ids.adminId, amountPaisa: 6000, method: "Bank transfer", reason: "x" })).rejects.toThrow(/Not enough wallet balance/);
-    expect(await db.refund.count({ where: { orderId: topup.id } })).toBe(1);
+    // Completed orders (a credited top-up, a delivered purchase) can't be refunded at all.
+    expect(await statusOf(topup.id)).toBe("COMPLETED");
+    await expect(recordRefund({ orderId: topup.id, actorId: ids.adminId, amountPaisa: 4000, method: "Bank transfer", reason: "Customer asked" })).rejects.toThrow(/Completed orders can't be refunded/);
+    const delivered = await purchase(u.id, 35);
+    await wallet.payOrderFromWallet({ orderId: delivered.id, userId: u.id });
+    await adminUpdateOrderStatus({ orderId: delivered.id, to: "COMPLETED", actorId: ids.adminId });
+    await expect(recordRefund({ orderId: delivered.id, actorId: ids.adminId, amountPaisa: 3500, method: "wallet", reason: "x" })).rejects.toThrow(/Completed orders can't be refunded/);
+    expect(await db.refund.count({ where: { orderId: { in: [topup.id, delivered.id] } } })).toBe(0);
+    expect(await balance(u.id)).toBe(6500);
     expect(await ledgerSum(u.id)).toBe(await balance(u.id));
   });
 
@@ -203,6 +203,11 @@ describe("wallet (real database)", () => {
     expect(await balance(u.id)).toBe(2500);
     await expect(wallet.adjustWallet({ userId: u.id, amountPaisa: -3000, reason: "Fix", actorId: ids.adminId, nonce: crypto.randomUUID() })).rejects.toThrow(/Not enough/);
     expect(await db.adminActivityLog.count({ where: { entityId: u.id, action: "wallet.adjust" } })).toBe(1);
+    // Staff can add large amounts (e.g. a reseller's deposit), up to NPR 1 crore at a time.
+    await wallet.adjustWallet({ userId: u.id, amountPaisa: 5_00_000_00, reason: "Reseller deposit", actorId: ids.adminId, nonce: crypto.randomUUID() });
+    expect(await balance(u.id)).toBe(5_00_025_00);
+    await expect(wallet.adjustWallet({ userId: u.id, amountPaisa: 1_00_00_001_00, reason: "Too much", actorId: ids.adminId, nonce: crypto.randomUUID() })).rejects.toThrow(/at most/);
+    expect(await ledgerSum(u.id)).toBe(await balance(u.id));
     // The database itself refuses a negative balance.
     await expect(db.user.update({ where: { id: u.id }, data: { walletBalancePaisa: -1 } })).rejects.toThrow();
   });

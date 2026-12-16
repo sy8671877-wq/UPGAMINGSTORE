@@ -7,6 +7,8 @@ import { OrderError, transitionOrder, uniqueOrderNumber } from "../orders/servic
 import { getApiNepalConfig, APINEPAL_PROVIDER_ID } from "../payments/apinepal";
 import {
   WALLET_MAX_BALANCE_PAISA,
+  WALLET_MAX_ADJUST_PAISA,
+  WALLET_HARD_MAX_BALANCE_PAISA,
   WALLET_MAX_OPEN_TOPUPS,
   WALLET_MAX_TOPUP_PAISA,
   WALLET_METHOD_CODE,
@@ -249,8 +251,9 @@ export async function payOrderFromWallet(args: { orderId: string; userId: string
 /** Staff credit (+) or debit (−) with a reason. `nonce` makes a resubmitted form apply once. */
 export async function adjustWallet(args: { userId: string; amountPaisa: number; reason: string; actorId: string; nonce: string }) {
   if (!/^[A-Za-z0-9-]{8,64}$/.test(args.nonce)) throw new WalletError("Reload the page and try again.");
-  if (Math.abs(args.amountPaisa) > WALLET_MAX_BALANCE_PAISA) throw new WalletError(`Adjustments are limited to ${formatNpr(WALLET_MAX_BALANCE_PAISA)}.`);
-  const user = await db.user.findUniqueOrThrow({ where: { id: args.userId }, select: { email: true } });
+  if (Math.abs(args.amountPaisa) > WALLET_MAX_ADJUST_PAISA) throw new WalletError(`One adjustment can be at most ${formatNpr(WALLET_MAX_ADJUST_PAISA)}.`);
+  const user = await db.user.findUniqueOrThrow({ where: { id: args.userId }, select: { email: true, walletBalancePaisa: true } });
+  if (user.walletBalancePaisa + args.amountPaisa > WALLET_HARD_MAX_BALANCE_PAISA) throw new WalletError(`A wallet can't hold more than ${formatNpr(WALLET_HARD_MAX_BALANCE_PAISA)}.`);
   return db.$transaction(async (tx) => {
     const row = await applyWalletChange(tx, {
       userId: args.userId,

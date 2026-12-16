@@ -330,6 +330,7 @@ export async function recordRefund(args: {
   const result = await db.$transaction(async (tx) => {
     const order = await tx.order.findUniqueOrThrow({ where: { id: args.orderId }, include: { refunds: true } });
     const status = order.status as OrderStatusValue;
+    if (status === "COMPLETED") throw new OrderError("Completed orders can't be refunded.");
     if (!PAID_STATUSES.includes(status) || status === "REFUNDED") {
       throw new OrderError("Only verified (paid) orders that are not fully refunded can be refunded.");
     }

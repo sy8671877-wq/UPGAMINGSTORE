@@ -32,6 +32,7 @@ export const publicProductCardSelect = {
   fulfillmentProvider: true,
   instantBadge: true,
   dealBadge: true,
+  cardLabel: true,
   category: { select: { name: true, slug: true } },
   packages: {
     where: { isActive: true },

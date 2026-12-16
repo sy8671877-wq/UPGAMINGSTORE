@@ -402,6 +402,8 @@ describe("Karauti automatic delivery (real database, fake Karauti)", () => {
     await db.product.update({ where: { id: ids.products[0] }, data: { instantBadge: "auto", dealBadge: "auto" } });
     expect(await find()).toMatchObject({ instant: true, deal: false }); // no compare-at price on its packages
     await expect(db.product.update({ where: { id: ids.products[0] }, data: { instantBadge: "maybe" } })).rejects.toThrow();
+    await db.product.update({ where: { id: ids.products[0] }, data: { cardLabel: "Auto Delivery" } });
+    expect((await find())?.cardLabel).toBe("Auto Delivery");
   });
 
   it("without Karauti keys the order is left to staff with a note", async () => {

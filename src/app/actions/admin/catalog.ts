@@ -73,6 +73,7 @@ const productSchema = z.object({
   deliveryTimeText: z.string().max(100).nullable(),
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Accent colour must look like #ffffff").nullable(),
   sortOrder: z.number().int(),
+  cardLabel: z.string().max(24, "Card label: at most 24 characters").nullable(),
 });
 
 const BADGE_CHOICES = ["auto", "show", "hide"];
@@ -93,6 +94,7 @@ export async function saveProductAction(_: FormState, fd: FormData) {
       deliveryTimeText: optStr(fd, "deliveryTimeText"),
       accentColor: optStr(fd, "accentColor"),
       sortOrder: optInt(fd, "sortOrder") ?? 0,
+      cardLabel: optStr(fd, "cardLabel")?.replace(/\s+/g, " ") ?? null,
     });
     const badge = (key: string) => {
       const v = str(fd, key) || "auto";

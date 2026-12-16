@@ -6,7 +6,7 @@ import { ProductArt } from "@/components/store/product-art";
 type Product = {
   id: string; name: string; slug: string; categoryId: string; status: string; shortDescription: string | null; description: string | null;
   instructions: string | null; deliveryTimeText: string | null; accentColor: string | null; sortOrder: number; isFeatured: boolean; isPopular: boolean; imageKey: string | null;
-  instantBadge: string; dealBadge: string;
+  instantBadge: string; dealBadge: string; cardLabel: string | null;
 };
 
 export function ProductForm({ product, categories }: { product?: Product; categories: { id: string; name: string }[] }) {
@@ -22,6 +22,15 @@ export function ProductForm({ product, categories }: { product?: Product; catego
         <F label="Full description" name="description" type="textarea" rows={4} defaultValue={product?.description} className="md:col-span-2" hint="Plain text. Blank line = new paragraph, lines starting with '- ' = list." />
         <F label="Ordering instructions for customers" name="instructions" type="textarea" rows={2} defaultValue={product?.instructions} className="md:col-span-2" hint="e.g. where to find the Player ID" />
         <F label="Delivery time text" name="deliveryTimeText" defaultValue={product?.deliveryTimeText} placeholder="Usually 10–30 minutes after payment verification" />
+        <F
+          label="Card label (top-left corner)"
+          name="cardLabel"
+          defaultValue={product?.cardLabel}
+          maxLength={24}
+          placeholder="e.g. Auto Delivery, Hot, New"
+          hint="Your own short text on the store card (about 15 letters fit on phones). Empty = shows “Instant” when the INSTANT badge is on."
+          className="md:col-span-2"
+        />
         <div className="grid grid-cols-2 gap-3 md:col-span-2">
           <Sel
             label="⚡ INSTANT badge on the card"

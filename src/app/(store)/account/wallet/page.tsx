@@ -9,8 +9,11 @@ import { formatNpr } from "@/lib/money";
 import { formatDateTime } from "@/lib/utils";
 import { STATUS_LABELS, type OrderStatusValue } from "@/domain/order-status";
 import { WALLET_MAX_TOPUP_PAISA, WALLET_MIN_TOPUP_PAISA, WALLET_QUICK_AMOUNTS_NPR, WALLET_TX_LABELS } from "@/domain/wallet";
+import { pageMeta } from "@/server/seo";
 
-export const metadata = { title: "My Wallet" };
+export async function generateMetadata() {
+  return pageMeta({ title: "My Wallet", path: "/account/wallet", description: "Your {store} wallet balance and history.", noindex: true });
+}
 
 export default async function WalletPage() {
   const user = await requireUser("/account/wallet");

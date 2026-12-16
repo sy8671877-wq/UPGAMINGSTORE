@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { CartView } from "./cart-view";
+import { pageMeta } from "@/server/seo";
 
-export const metadata: Metadata = { title: "Shopping Cart" };
+export async function generateMetadata() {
+  return pageMeta({ title: "Shopping Cart", path: "/cart", description: "Review the top-ups in your {store} cart before checkout.", noindex: true });
+}
 
 export default function CartPage() {
   return (

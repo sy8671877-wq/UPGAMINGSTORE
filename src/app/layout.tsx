@@ -5,6 +5,7 @@ import "@fontsource/chakra-petch/600.css";
 import "@fontsource/chakra-petch/700.css";
 import "./globals.css";
 import { getSettings } from "@/server/settings";
+import { env } from "@/server/env";
 import { registerEventHandlers } from "@/server/events";
 
 registerEventHandlers();
@@ -15,6 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { default: `${s.store.storeName} — ${s.store.tagline}`, template: `%s · ${s.store.storeName}` },
     description: `${s.store.tagline}. Game top-ups, gift cards and gaming subscriptions in NPR with Fonepay QR payment.`,
     applicationName: s.store.storeName,
+    metadataBase: new URL(env.appUrl),
   };
 }
 

@@ -6,8 +6,11 @@ import { CustomerOrderList } from "@/components/store/order-list";
 import { EmptyState } from "@/components/ui/misc";
 import { ORDER_STATUSES, STATUS_LABELS, type OrderStatusValue } from "@/domain/order-status";
 import { cn } from "@/lib/utils";
+import { pageMeta } from "@/server/seo";
 
-export const metadata = { title: "My Orders" };
+export async function generateMetadata() {
+  return pageMeta({ title: "My Orders", path: "/account/orders", description: "All your {store} orders and their status.", noindex: true });
+}
 
 export default async function MyOrdersPage({ searchParams }: { searchParams: Promise<{ status?: string; page?: string }> }) {
   const user = await requireUser("/account/orders");

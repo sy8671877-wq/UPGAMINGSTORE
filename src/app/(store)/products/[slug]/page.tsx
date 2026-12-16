@@ -10,12 +10,25 @@ import { RichText } from "@/components/ui/misc";
 import { getBuyMethods, getStorePaymentSummary } from "@/server/payments/summary";
 import { getCurrentUser } from "@/server/auth/session";
 import { db } from "@/server/db";
+import { pageMeta } from "@/server/seo";
+import { formatNpr } from "@/lib/money";
+import { mediaUrl } from "@/lib/utils";
 
 type Params = Promise<{ slug: string }>;
 
 export async function generateMetadata({ params }: { params: Params }) {
   const p = await getProductBySlug((await params).slug);
-  return p ? { title: p.name, description: p.shortDescription ?? undefined } : { title: "Product not found" };
+  if (!p) return { title: "Product not found", robots: { index: false } };
+  const from = p.packages.length ? Math.min(...p.packages.map((k) => k.pricePaisa)) : null;
+  const lead = p.shortDescription?.trim().replace(/[.!]?$/, ".") ?? "";
+  const price = from !== null ? ` from ${formatNpr(from)}` : "";
+  const delivery = p.deliveryTimeText ? ` Delivery: ${p.deliveryTimeText.replace(/[.]$/, "")}.` : "";
+  return pageMeta({
+    title: `${p.name}${from !== null ? ` from ${formatNpr(from)}` : ""}`,
+    path: `/products/${p.slug}`,
+    description: [`Buy ${p.name} in Nepal${price} at {store}.`, lead, "Pay with Fonepay QR.", delivery.trim()],
+    image: mediaUrl(p.imageKey),
+  });
 }
 
 export default async function ProductPage({ params }: { params: Params }) {

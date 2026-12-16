@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { PackageSearch } from "lucide-react";
 import { TrackForm } from "./track-form";
+import { pageMeta } from "@/server/seo";
 
-export const metadata: Metadata = { title: "Track Order" };
+export async function generateMetadata() {
+  return pageMeta({ title: "Track Order", path: "/track", description: "Track a {store} order with your order number and the email or phone you used at checkout. See payment and delivery status in one place." });
+}
 
 export default async function TrackPage({ searchParams }: { searchParams: Promise<{ order?: string }> }) {
   const { order } = await searchParams;

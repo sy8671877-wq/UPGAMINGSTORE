@@ -3,8 +3,11 @@ import { getSettings } from "@/server/settings";
 import { ContentPage } from "@/components/store/content-page";
 import { RichText } from "@/components/ui/misc";
 import { ButtonLink } from "@/components/ui/button";
+import { pageMeta } from "@/server/seo";
 
-export const metadata = { title: "About Us" };
+export async function generateMetadata() {
+  return pageMeta({ title: "About Us", path: "/about", description: "{store} is run by U.P. Gaming Store Pvt. Ltd. in Nepal. We sell game top-ups and gift cards in NPR, and a real team checks every payment." });
+}
 
 export default async function AboutPage() {
   const s = await getSettings();

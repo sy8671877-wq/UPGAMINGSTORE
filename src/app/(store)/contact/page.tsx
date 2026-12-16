@@ -3,8 +3,11 @@ import { getSettings } from "@/server/settings";
 import { getCurrentUser } from "@/server/auth/session";
 import { ContentPage } from "@/components/store/content-page";
 import { ContactForm } from "./contact-form";
+import { pageMeta } from "@/server/seo";
 
-export const metadata = { title: "Contact Us" };
+export async function generateMetadata() {
+  return pageMeta({ title: "Contact Us", path: "/contact", description: "Need help with an order, a payment or a top-up? Contact the {store} support team in Nepal and we will get back to you." });
+}
 
 export default async function ContactPage() {
   const [s, user] = await Promise.all([getSettings(), getCurrentUser()]);

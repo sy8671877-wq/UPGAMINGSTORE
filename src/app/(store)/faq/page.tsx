@@ -2,8 +2,11 @@ import { ChevronDown } from "lucide-react";
 import { getFaqs } from "@/server/content/queries";
 import { ContentPage } from "@/components/store/content-page";
 import { ButtonLink } from "@/components/ui/button";
+import { pageMeta } from "@/server/seo";
 
-export const metadata = { title: "FAQ" };
+export async function generateMetadata() {
+  return pageMeta({ title: "FAQ", path: "/faq", description: "Answers to common questions about {store}: paying with Fonepay QR, finding your player ID, delivery times, refunds and order tracking." });
+}
 
 export default async function FaqPage() {
   const faqs = await getFaqs();

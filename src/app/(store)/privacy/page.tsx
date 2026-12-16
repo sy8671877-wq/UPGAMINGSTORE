@@ -2,8 +2,11 @@ import { getSettings } from "@/server/settings";
 import { defaultPolicies } from "@/server/content/default-policies";
 import { ContentPage } from "@/components/store/content-page";
 import { RichText } from "@/components/ui/misc";
+import { pageMeta } from "@/server/seo";
 
-export const metadata = { title: "Privacy Policy" };
+export async function generateMetadata() {
+  return pageMeta({ title: "Privacy Policy", path: "/privacy", description: "How {store} collects, uses and protects your personal data, payment screenshots and order details, and the choices you have." });
+}
 
 export default async function Page() {
   const s = await getSettings();

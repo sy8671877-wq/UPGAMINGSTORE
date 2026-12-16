@@ -5,8 +5,11 @@ import { getSettings } from "@/server/settings";
 import { db } from "@/server/db";
 import { getApiNepalConfig } from "@/server/payments/apinepal";
 import { CheckoutForm } from "./checkout-form";
+import { pageMeta } from "@/server/seo";
 
-export const metadata: Metadata = { title: "Checkout" };
+export async function generateMetadata() {
+  return pageMeta({ title: "Checkout", path: "/checkout", description: "Confirm your details and pay for your {store} order.", noindex: true });
+}
 
 export default async function CheckoutPage() {
   const [user, settings, methods] = await Promise.all([

@@ -5,8 +5,11 @@ import { RegisterForm } from "@/components/store/auth-forms";
 import { getCurrentUser } from "@/server/auth/session";
 import { getGoogleConfig } from "@/server/auth/google";
 import { GoogleButton } from "@/components/store/google-button";
+import { pageMeta } from "@/server/seo";
 
-export const metadata = { title: "Register" };
+export async function generateMetadata() {
+  return pageMeta({ title: "Register", path: "/register", description: "Create a free {store} account to buy game top-ups faster, keep a wallet balance and follow every order.", noindex: true });
+}
 
 export default async function RegisterPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const sp = await searchParams;

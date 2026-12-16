@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { db } from "../db";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -80,7 +81,8 @@ export async function listCategories() {
   });
 }
 
-export async function getProductBySlug(slug: string) {
+// cache(): the page and its generateMetadata share one query per request.
+export const getProductBySlug = cache(async (slug: string) => {
   return db.product.findFirst({
     where: { slug, ...visibleProduct },
     select: {
@@ -100,5 +102,5 @@ export async function getProductBySlug(slug: string) {
       inputFields: { orderBy: { sortOrder: "asc" } },
     },
   });
-}
+});
 export type ProductDetail = NonNullable<Awaited<ReturnType<typeof getProductBySlug>>>;

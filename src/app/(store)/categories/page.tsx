@@ -2,8 +2,11 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { listCategories } from "@/server/catalog/queries";
 import { DynamicIcon } from "@/components/store/icon";
+import { pageMeta } from "@/server/seo";
 
-export const metadata: Metadata = { title: "Categories" };
+export async function generateMetadata() {
+  return pageMeta({ title: "Categories", path: "/categories", description: "Shop {store} by category: game top-ups, gift cards and gaming subscriptions for players in Nepal, all priced in NPR." });
+}
 
 export default async function CategoriesPage() {
   const categories = await listCategories();

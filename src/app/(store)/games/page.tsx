@@ -6,8 +6,14 @@ import { ProductGrid } from "@/components/store/product-card";
 import { EmptyState } from "@/components/ui/misc";
 import { ButtonLink } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { pageMeta } from "@/server/seo";
 
-export const metadata: Metadata = { title: "All Games & Top-ups" };
+export async function generateMetadata({ searchParams }: { searchParams: SP }) {
+  const meta = await pageMeta({ title: "All Games & Top-ups", path: "/games", description: "Browse every game top-up, gift card and gaming subscription at {store}. Compare NPR prices, choose a package and pay with Fonepay QR in minutes." });
+  // Search results and sorted views are copies of this page: keep them out of search, follow the links.
+  const sp = await searchParams;
+  return sp.q || sp.category || sp.sort ? { ...meta, robots: { index: false, follow: true } } : meta;
+}
 
 const SORTS = [
   ["popular", "Popular"],

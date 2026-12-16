@@ -5,6 +5,7 @@ import { db } from "@/server/db";
 import { listProducts } from "@/server/catalog/queries";
 import { ProductGrid } from "@/components/store/product-card";
 import { EmptyState } from "@/components/ui/misc";
+import { pageMeta } from "@/server/seo";
 
 type Params = Promise<{ slug: string }>;
 
@@ -14,7 +15,16 @@ async function getCategory(slug: string) {
 
 export async function generateMetadata({ params }: { params: Params }) {
   const c = await getCategory((await params).slug);
-  return { title: c?.name ?? "Category" };
+  if (!c) return { title: "Category", robots: { index: false } };
+  const names = (await listProducts({ category: c.slug, take: 4 })).map((p) => p.name);
+  const lead = c.description?.trim().replace(/[.!]?$/, ".") ?? "";
+  const list = names.length ? `Including ${names.join(", ")}.` : "";
+  const shortList = names.length > 2 ? `Including ${names.slice(0, 2).join(", ")}.` : "";
+  return pageMeta({
+    title: `${c.name} in Nepal`,
+    path: `/categories/${c.slug}`,
+    description: [`Buy ${c.name.toLowerCase()} in Nepal at {store} with prices in NPR.`, lead, list.length + lead.length < 90 ? list : shortList],
+  });
 }
 
 export default async function CategoryPage({ params }: { params: Params }) {

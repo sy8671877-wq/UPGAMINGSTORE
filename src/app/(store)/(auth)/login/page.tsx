@@ -6,8 +6,11 @@ import { getCurrentUser } from "@/server/auth/session";
 import { getGoogleConfig } from "@/server/auth/google";
 import { GoogleButton, googleErrorMessage } from "@/components/store/google-button";
 import { FormMessage } from "@/components/ui/form";
+import { pageMeta } from "@/server/seo";
 
-export const metadata = { title: "Login" };
+export async function generateMetadata() {
+  return pageMeta({ title: "Login", path: "/login", description: "Sign in to {store} to buy top-ups, use your wallet and track your orders.", noindex: true });
+}
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; reset?: string; error?: string }> }) {
   const sp = await searchParams;

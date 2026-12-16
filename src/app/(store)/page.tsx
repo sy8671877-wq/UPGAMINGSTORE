@@ -10,6 +10,18 @@ import { SectionHeading } from "@/components/ui/misc";
 import { mediaUrl } from "@/lib/utils";
 import { LogoMark } from "@/components/store/logo";
 import { getStorePaymentSummary } from "@/server/payments/summary";
+import { pageMeta } from "@/server/seo";
+
+export async function generateMetadata() {
+  const [s, top] = await Promise.all([getSettings(), listProducts({ take: 3 })]);
+  const names = top.length ? `${top.map((p) => p.name).join(", ")} and more.` : "";
+  const meta = await pageMeta({
+    title: s.store.storeName,
+    path: "/",
+    description: ["{store}: game top-ups, gift cards and gaming subscriptions in Nepal at NPR prices.", names, "Pay with Fonepay QR and track every order."],
+  });
+  return { ...meta, title: { absolute: `${s.store.storeName} — ${s.store.tagline}` } };
+}
 
 export default async function HomePage() {
   const [settings, content, allProducts, categories, pay] = await Promise.all([

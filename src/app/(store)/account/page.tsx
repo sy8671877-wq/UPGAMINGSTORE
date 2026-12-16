@@ -6,8 +6,11 @@ import { CustomerOrderList } from "@/components/store/order-list";
 import { EmptyState } from "@/components/ui/misc";
 import { ButtonLink } from "@/components/ui/button";
 import { formatNpr } from "@/lib/money";
+import { pageMeta } from "@/server/seo";
 
-export const metadata = { title: "My Account" };
+export async function generateMetadata() {
+  return pageMeta({ title: "My Account", path: "/account", description: "Your {store} account overview.", noindex: true });
+}
 
 export default async function AccountPage() {
   const user = await requireUser();

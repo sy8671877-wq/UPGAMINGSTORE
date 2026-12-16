@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { AuthCard } from "@/components/store/auth-card";
 import { ResetForm } from "@/components/store/auth-forms";
+import { pageMeta } from "@/server/seo";
 
-export const metadata = { title: "Set a new password", robots: { index: false } };
+export async function generateMetadata() {
+  return pageMeta({ title: "Set a new password", path: "/reset-password", description: "Choose a new password for your {store} account.", noindex: true });
+}
 
 export default async function ResetPage({ searchParams }: { searchParams: Promise<{ token?: string }> }) {
   const { token } = await searchParams;

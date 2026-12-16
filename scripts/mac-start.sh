@@ -11,7 +11,8 @@
 #
 # Usage:  bash scripts/mac-start.sh              (reuse the running tunnel if there is one)
 #         bash scripts/mac-start.sh --new-link   (force a fresh link)
-# A quick tunnel gets a new link every time. With your own domain, use a fixed address instead.
+# With your own domain set up (bash scripts/mac-domain.sh uptopups.com), the address is always
+# https://<your domain> and the quick-tunnel link is not used.
 set -uo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
@@ -49,9 +50,34 @@ link_answers() { # 000 = the name does not resolve or connect. Any HTTP answer (
   [ -n "$code" ] && [ "$code" != "000" ]
 }
 
-# Keep a tunnel that is still running from last time: same link, nothing to change in Google.
 URL=""
-if [ "${1:-}" != "--new-link" ] && pgrep -f "cloudflared tunnel.*localhost:3000" >/dev/null 2>&1; then
+PUBLIC_DOMAIN=$(sed -nE 's/^PUBLIC_DOMAIN="?([^"]*)"?[[:space:]]*$/\1/p' .env | head -1)
+NAMED_CMD="tunnel --no-autoupdate run --url http://localhost:3000 upg"
+if [ -n "$PUBLIC_DOMAIN" ]; then
+  # Your own domain: a named tunnel, same address every time.
+  URL="https://$PUBLIC_DOMAIN"
+  NAMED=1
+  pkill -f "cloudflared tunnel --url http://localhost:3000" 2>/dev/null # old quick-tunnel links
+  if pgrep -f "$NAMED_CMD" >/dev/null 2>&1; then
+    say "The tunnel for $PUBLIC_DOMAIN is already running."
+  else
+    say "Starting the tunnel for $PUBLIC_DOMAIN…"
+    if command -v perl >/dev/null; then
+      nohup perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' -- "$CLOUDFLARED" $NAMED_CMD >"$LOG" 2>&1 &
+    else
+      nohup "$CLOUDFLARED" $NAMED_CMD >"$LOG" 2>&1 &
+    fi
+    sleep 5
+    if ! pgrep -f "$NAMED_CMD" >/dev/null 2>&1; then
+      tail -8 "$LOG"
+      printf '\n\033[1;31m✗ The tunnel for %s did not start.\033[0m The website still starts on this Mac.\n' "$PUBLIC_DOMAIN"
+      echo "  If it says the tunnel is missing, run:  bash scripts/mac-domain.sh $PUBLIC_DOMAIN"
+    fi
+  fi
+fi
+
+# Keep a tunnel that is still running from last time: same link, nothing to change in Google.
+if [ -z "${NAMED:-}" ] && [ "${1:-}" != "--new-link" ] && pgrep -f "cloudflared tunnel.*localhost:3000" >/dev/null 2>&1; then
   URL=$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$LOG" 2>/dev/null | grep -v '//api\.' | head -1)
   if [ -n "$URL" ] && link_answers "$URL"; then
     say "Keeping the tunnel that is already running (the link stays the same)."
@@ -114,7 +140,15 @@ fi
 grep -q "^APP_URL=\"$URL\"" .env || die "Could not update APP_URL in .env (your old .env is in .env.before-start)."
 
 # ── 4. Google redirect URI ─────────────────────────────────────────────────
-if [ -n "${REUSED:-}" ]; then
+if [ -n "${NAMED:-}" ]; then
+  cat <<EOF
+
+════════════════════════════════════════════════════════════════════════
+  Your store:  $URL
+  (Give it a minute after starting. Nothing to change in Google Cloud.)
+════════════════════════════════════════════════════════════════════════
+EOF
+elif [ -n "${REUSED:-}" ]; then
   cat <<EOF
 
 ════════════════════════════════════════════════════════════════════════

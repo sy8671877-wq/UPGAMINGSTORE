@@ -21,6 +21,17 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "8mb",
     },
   },
+  // www.example.com → example.com, so sign-in cookies and links always use one address.
+  async redirects() {
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "www\\.(?<domain>.+)" }],
+        destination: "https://:domain/:path*",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

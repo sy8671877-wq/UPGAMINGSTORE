@@ -102,7 +102,12 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
                 <span>{formatNpr(p.pricePaisa)}</span>
                 <span className="text-faint">cost {formatNpr(p.costPaisa)}</span>
                 {p.resellerPricePaisa !== null && <span className="text-neon-soft">reseller {formatNpr(p.resellerPricePaisa)}</span>}
-                {p.supplierProvider && <Badge tone="info">via {getSupplier(p.supplierProvider)?.label ?? p.supplierProvider}</Badge>}
+                {p.supplierProvider &&
+                  (product.fulfillmentMode === "AUTOMATIC" ? (
+                    <Badge tone="info">via {getSupplier(p.supplierProvider)?.label ?? p.supplierProvider}</Badge>
+                  ) : (
+                    <Badge tone="warning">{getSupplier(p.supplierProvider)?.label ?? p.supplierProvider} chosen, but Delivery above is Manual — not sent automatically</Badge>
+                  ))}
                 <span className="text-faint">margin {formatNpr(p.pricePaisa - p.costPaisa)}</span>
                 <span>{p.stock === null ? <span className="text-faint">∞ stock</span> : <Badge tone={p.stock <= 3 ? "warning" : "neutral"}>{p.stock} in stock</Badge>}</span>
                 {!p.isActive && <Badge>hidden</Badge>}

@@ -393,7 +393,15 @@ describe("Karauti automatic delivery (real database, fake Karauti)", () => {
     const key = process.env.KARAUTI_SECRET_KEY;
     delete process.env.KARAUTI_SECRET_KEY; // not set up → no promise of instant delivery
     expect((await find())?.instant).toBe(false);
+    // Staff choice wins over the automatic rule, for both badges.
+    await db.product.update({ where: { id: ids.products[0] }, data: { instantBadge: "show", dealBadge: "show" } });
+    expect(await find()).toMatchObject({ instant: true, deal: true });
     process.env.KARAUTI_SECRET_KEY = key;
+    await db.product.update({ where: { id: ids.products[0] }, data: { instantBadge: "hide", dealBadge: "hide" } });
+    expect(await find()).toMatchObject({ instant: false, deal: false });
+    await db.product.update({ where: { id: ids.products[0] }, data: { instantBadge: "auto", dealBadge: "auto" } });
+    expect(await find()).toMatchObject({ instant: true, deal: false }); // no compare-at price on its packages
+    await expect(db.product.update({ where: { id: ids.products[0] }, data: { instantBadge: "maybe" } })).rejects.toThrow();
   });
 
   it("without Karauti keys the order is left to staff with a note", async () => {

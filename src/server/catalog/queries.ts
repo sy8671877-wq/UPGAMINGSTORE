@@ -30,6 +30,8 @@ export const publicProductCardSelect = {
   createdAt: true,
   fulfillmentMode: true,
   fulfillmentProvider: true,
+  instantBadge: true,
+  dealBadge: true,
   category: { select: { name: true, slug: true } },
   packages: {
     where: { isActive: true },
@@ -40,10 +42,17 @@ export const publicProductCardSelect = {
 
 type ProductCardRow = Prisma.ProductGetPayload<{ select: typeof publicProductCardSelect }>;
 /** `instant`: delivered automatically through a service that is set up on this server (shown as an INSTANT badge). */
-export type ProductCardData = Omit<ProductCardRow, "fulfillmentMode" | "fulfillmentProvider"> & { instant: boolean };
+export type ProductCardData = Omit<ProductCardRow, "fulfillmentMode" | "fulfillmentProvider" | "instantBadge" | "dealBadge"> & { instant: boolean; deal: boolean };
 
-function toCard({ fulfillmentMode, fulfillmentProvider, ...p }: ProductCardRow): ProductCardData {
-  return { ...p, instant: fulfillmentMode === "AUTOMATIC" && !!getSupplier(fulfillmentProvider)?.configured() };
+/** Badges: staff can force each one on or off per product; "auto" lets the store decide. */
+function toCard({ fulfillmentMode, fulfillmentProvider, instantBadge, dealBadge, ...p }: ProductCardRow): ProductCardData {
+  const autoInstant = fulfillmentMode === "AUTOMATIC" && !!getSupplier(fulfillmentProvider)?.configured();
+  const autoDeal = p.packages.some((k) => k.compareAtPaisa !== null && k.compareAtPaisa > k.pricePaisa);
+  return {
+    ...p,
+    instant: instantBadge === "show" ? true : instantBadge === "hide" ? false : autoInstant,
+    deal: dealBadge === "show" ? true : dealBadge === "hide" ? false : autoDeal,
+  };
 }
 
 const visibleProduct = { status: "ACTIVE", category: { isActive: true } } satisfies Prisma.ProductWhereInput;

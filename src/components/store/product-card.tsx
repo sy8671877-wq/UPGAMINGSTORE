@@ -6,7 +6,7 @@ import { ProductArt } from "./product-art";
 export function ProductCard({ product, priority }: { product: ProductCardData; priority?: boolean }) {
   const prices = product.packages;
   const from = prices[0]?.pricePaisa;
-  const deal = prices.some((p) => p.compareAtPaisa && p.compareAtPaisa > p.pricePaisa);
+  const deal = product.deal;
   const soldOut = prices.length > 0 && prices.every((p) => p.stock === 0);
   return (
     <Link

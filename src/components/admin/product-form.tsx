@@ -6,6 +6,7 @@ import { ProductArt } from "@/components/store/product-art";
 type Product = {
   id: string; name: string; slug: string; categoryId: string; status: string; shortDescription: string | null; description: string | null;
   instructions: string | null; deliveryTimeText: string | null; accentColor: string | null; sortOrder: number; isFeatured: boolean; isPopular: boolean; imageKey: string | null;
+  instantBadge: string; dealBadge: string;
 };
 
 export function ProductForm({ product, categories }: { product?: Product; categories: { id: string; name: string }[] }) {
@@ -21,6 +22,20 @@ export function ProductForm({ product, categories }: { product?: Product; catego
         <F label="Full description" name="description" type="textarea" rows={4} defaultValue={product?.description} className="md:col-span-2" hint="Plain text. Blank line = new paragraph, lines starting with '- ' = list." />
         <F label="Ordering instructions for customers" name="instructions" type="textarea" rows={2} defaultValue={product?.instructions} className="md:col-span-2" hint="e.g. where to find the Player ID" />
         <F label="Delivery time text" name="deliveryTimeText" defaultValue={product?.deliveryTimeText} placeholder="Usually 10–30 minutes after payment verification" />
+        <div className="grid grid-cols-2 gap-3 md:col-span-2">
+          <Sel
+            label="⚡ INSTANT badge on the card"
+            name="instantBadge"
+            defaultValue={product?.instantBadge ?? "auto"}
+            options={[["auto", "Automatic (when Delivery is automatic)"], ["show", "Always show"], ["hide", "Never show"]]}
+          />
+          <Sel
+            label="DEAL badge on the card"
+            name="dealBadge"
+            defaultValue={product?.dealBadge ?? "auto"}
+            options={[["auto", "Automatic (when a package has a compare-at price)"], ["show", "Always show"], ["hide", "Never show"]]}
+          />
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <F label="Accent colour" name="accentColor" defaultValue={product?.accentColor ?? "#ffffff"} placeholder="#ffffff" hint="Card art colour when no image" />
           <F label="Sort order" name="sortOrder" type="number" defaultValue={product?.sortOrder ?? 0} />

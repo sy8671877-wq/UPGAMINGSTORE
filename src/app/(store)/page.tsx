@@ -20,7 +20,15 @@ export async function generateMetadata() {
     path: "/",
     description: ["{store}: game top-ups, gift cards and gaming subscriptions in Nepal at NPR prices.", names, "Pay with Fonepay QR and track every order."],
   });
-  return { ...meta, title: { absolute: `${s.store.storeName} — ${s.store.tagline}` } };
+  // The home title already starts with the store name, so the share tags use it as is
+  // (pageMeta would add " · <store name>" again).
+  const title = `${s.store.storeName} — ${s.store.tagline}`;
+  return {
+    ...meta,
+    title: { absolute: title },
+    openGraph: { ...meta.openGraph, title },
+    twitter: { ...meta.twitter, title },
+  };
 }
 
 export default async function HomePage() {

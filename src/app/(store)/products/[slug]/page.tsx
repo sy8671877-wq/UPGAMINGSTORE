@@ -24,7 +24,10 @@ export async function generateMetadata({ params }: { params: Params }) {
   const price = from !== null ? ` from ${formatNpr(from)}` : "";
   const delivery = p.deliveryTimeText ? ` Delivery: ${p.deliveryTimeText.replace(/[.]$/, "")}.` : "";
   return pageMeta({
-    title: `${p.name}${from !== null ? ` from ${formatNpr(from)}` : ""}`,
+    title:
+      p.category.slug === "game-top-ups"
+        ? `${p.name} Top Up Nepal${from !== null ? ` – from ${formatNpr(from)}` : ""}`
+        : `${p.name}${from !== null ? ` from ${formatNpr(from)}` : ""}`,
     path: `/products/${p.slug}`,
     description: [`Buy ${p.name} in Nepal${price} at {store}.`, lead, "Pay with Fonepay QR.", delivery.trim()],
     image: mediaUrl(p.imageKey),

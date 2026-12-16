@@ -23,11 +23,12 @@ export const SITE_FACTS = {
   /** Support hours. Shown on the site and sent as openingHours, so change them here only. */
   hours: {
     days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const,
-    opens: "09:00",
-    closes: "22:00",
+    // Open around the clock. 00:00–23:59 every day is how schema.org (and Google) write 24 hours.
+    opens: "00:00",
+    closes: "23:59",
     /** schema.org openingHours text for the same hours. */
-    schema: "Mo-Su 09:00-22:00",
-    text: "Every day, 9:00 AM – 10:00 PM (Nepal time)",
+    schema: "Mo-Su 00:00-23:59",
+    text: "24/7 (every day, 24 hours)",
   },
 } as const;
 

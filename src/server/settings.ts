@@ -63,7 +63,7 @@ export const DEFAULT_SETTINGS: Settings = {
     aboutText:
       "UP Gaming Store is a Nepal-based digital store for game top-ups, gift cards and gaming subscriptions. Online payments are confirmed automatically, payment screenshots are checked by our team, and nothing is delivered before a payment is confirmed. You can follow every order until it is delivered.",
   },
-  contact: { supportEmail: "", supportPhone: "", whatsapp: "", supportHours: "Every day, 9:00 AM – 10:00 PM (NPT)" },
+  contact: { supportEmail: "", supportPhone: "", whatsapp: "", supportHours: "24/7 (every day, 24 hours)" },
   social: { facebook: "", instagram: "", tiktok: "", youtube: "", discord: "" },
   checkout: {
     orderInstructions: "Double-check your Player ID and Server/Zone ID. Top-ups sent to a wrong ID cannot be reversed.",

@@ -55,7 +55,8 @@ describe("site info and structured data", () => {
     expect(String(org.logo)).toMatch(/^https?:\/\/.+\/logo-512\.png$/);
     // Only https profile links are published.
     expect(org.sameAs).toEqual(["https://facebook.com/example", "https://youtube.com/@example"]);
-    expect(store.openingHours).toBe("Mo-Su 09:00-22:00");
+    expect(store.openingHours).toBe("Mo-Su 00:00-23:59");
+    expect(store.openingHoursSpecification).toMatchObject({ opens: "00:00", closes: "23:59" });
     expect(store.parentOrganization).toEqual({ "@id": org["@id"] });
   });
 });

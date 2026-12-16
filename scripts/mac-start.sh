@@ -183,4 +183,9 @@ if [ ! -f .next/BUILD_ID ]; then
   npm run build || die "Build failed."
 fi
 say "Starting the website. Keep this window open; Ctrl+C stops the website (the link stays)."
-npm start
+echo "Keep the Mac's lid OPEN and the charger plugged in: a closed lid puts the Mac to sleep and the site goes down."
+if command -v caffeinate >/dev/null; then
+  caffeinate -is npm start # stops the Mac from sleeping by itself while the website runs (lid must stay open)
+else
+  npm start
+fi

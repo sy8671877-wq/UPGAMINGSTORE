@@ -46,6 +46,9 @@ if [ "$EXISTING_ENV" -eq 0 ]; then
   read -rsp "  APINepal LIVE webhook secret (whsec_...): " APINEPAL_WHSEC; echo
   read -rsp "  Botuwa secret key (mk_live_..., optional): " BOTUWA_KEY; echo
   read -rsp "  Botuwa webhook secret (whsec_..., optional): " BOTUWA_WHSEC; echo
+  read -rp  "  Karauti merchant ID (M..., optional): " KARAUTI_MID
+  read -rsp "  Karauti secret key (sk_live_..., optional): " KARAUTI_KEY; echo
+  read -rsp "  Karauti webhook secret (whsec_..., optional): " KARAUTI_WHSEC; echo
   if [ -n "$APINEPAL_KEY" ] && [[ ! "$APINEPAL_KEY" =~ ^sk_live_ ]]; then
     warn "That key does not start with sk_live_. Test keys are refused on a live server; it will be saved but online payment stays off until you add a live key."
   fi
@@ -133,6 +136,11 @@ APINEPAL_WEBHOOK_SECRET="$APINEPAL_WHSEC"
 # Botuwa (automatic top-ups). Webhook URL: https://$DOMAIN/api/webhooks/botuwa
 BOTUWA_API_KEY="$BOTUWA_KEY"
 BOTUWA_WEBHOOK_SECRET="$BOTUWA_WHSEC"
+
+# Karauti (automatic top-ups). Webhook URL: https://$DOMAIN/api/webhooks/karauti
+KARAUTI_MERCHANT_ID="$KARAUTI_MID"
+KARAUTI_SECRET_KEY="$KARAUTI_KEY"
+KARAUTI_WEBHOOK_SECRET="$KARAUTI_WHSEC"
 EOF
   umask 022
   chown "$APP_USER:$APP_USER" "$APP_DIR/.env"
@@ -230,6 +238,7 @@ echo "  Website:          https://$DOMAIN"
 echo "  Admin:            https://$DOMAIN/admin"
 echo "  APINepal webhook: https://$DOMAIN/api/webhooks/apinepal"
 echo "  Botuwa webhook:   https://$DOMAIN/api/webhooks/botuwa"
+echo "  Karauti webhook:  https://$DOMAIN/api/webhooks/karauti"
 echo "  Server IP:        $SERVER_IP"
 if [ "$DNS_IP" != "$SERVER_IP" ]; then
   warn "$DOMAIN points to '${DNS_IP:-nothing}', not this server ($SERVER_IP)."

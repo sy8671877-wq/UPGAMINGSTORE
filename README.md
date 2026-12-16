@@ -2,7 +2,7 @@
 
 Online store for game top-ups, gift cards and digital subscriptions, built for **U.P. Gaming Store Pvt. Ltd.** (Nepal, prices in NPR).
 
-The store works **manually by default**: staff verify payments and deliver top-ups from the admin dashboard. Two optional automations can be switched on: **online payments through APINepal** (see [Online payments](#online-payments-apinepal)) and **automatic top-up delivery through Botuwa**, per product (see [Automatic delivery](#automatic-delivery-botuwa)). Both re-check everything on the server and hand anything unclear back to staff.
+The store works **manually by default**: staff verify payments and deliver top-ups from the admin dashboard. Two optional automations can be switched on: **online payments through APINepal** (see [Online payments](#online-payments-apinepal)) and **automatic top-up delivery through Botuwa or Karauti**, per product (see [Automatic delivery](#automatic-delivery-botuwa) and [Karauti](#automatic-delivery-karauti)). Both re-check everything on the server and hand anything unclear back to staff.
 
 ---
 
@@ -118,6 +118,7 @@ All variables are documented in [`.env.example`](./.env.example). Never commit `
 | `TRUST_PROXY` | no (default `false`) | Set to `true` only behind a reverse proxy you control that sets `X-Forwarded-For`. Otherwise attackers could fake their IP and get around rate limits. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | no | Outgoing email. Without `SMTP_HOST`, emails are printed to the server log instead. Port 465 uses implicit TLS; 587 uses STARTTLS. |
 | `BOTUWA_API_KEY`, `BOTUWA_WEBHOOK_SECRET` | no | Automatic top-up delivery via Botuwa (see [Automatic delivery](#automatic-delivery-botuwa)). `mk_live_…` secret key and `whsec_…` webhook secret. |
+| `KARAUTI_MERCHANT_ID`, `KARAUTI_SECRET_KEY`, `KARAUTI_WEBHOOK_SECRET` | no | Automatic top-up delivery via Karauti (see [Karauti](#automatic-delivery-karauti)). Merchant ID, `sk_live_…` secret key (signs requests, never sent) and `whsec_…` webhook signing secret. |
 | `BACKGROUND_SYNC` | no (default on) | Set to `false` to stop the built-in 15-second check of pending online payments and automatic deliveries (e.g. on extra app instances). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | "Continue with Google" on the sign-in and register pages (see [Google sign-in](#google-sign-in)). |
 | `APINEPAL_SECRET_KEY`, `APINEPAL_WEBHOOK_SECRET` | no | Automatic online payments via APINepal (see [Online payments](#online-payments-apinepal)). `sk_test_…` keys are refused on a production server unless `APINEPAL_ALLOW_TEST_MODE=true`. |
@@ -289,6 +290,17 @@ Safety:
 - A request without a clear answer is re-sent with the **same** key, so it can never buy twice. A new purchase is only made when staff press **Retry** on a failed delivery. Where the supplier may have been charged (timeout / unknown result), Retry requires confirming the supplier history was checked.
 - Failures, holds, missing product codes and orders that mix manual and automatic items stay **Processing** with an internal note, and are listed under **Admin → Auto delivery → Needs attention**.
 - Without a Botuwa key, nothing is sent and paid orders wait for manual delivery.
+
+### Automatic delivery (Karauti)
+
+A second, optional automation service, chosen per product: [Karauti](https://karauti.com/docs) places each top-up on **your own** supplier account (UniPin, Smile.one, BDGamesBazar or NetEase) connected in its console, for a small fee per order. Useful for items such as the Free Fire Level Up Pass.
+
+1. Create a Karauti account, connect your supplier account (Console → Connection) and do one test top-up in its console to your own player ID.
+2. In Karauti → Settings → Secret Key, issue a key. Put `KARAUTI_MERCHANT_ID` and `KARAUTI_SECRET_KEY` (`sk_live_…`) in the server's `.env`; optionally `KARAUTI_WEBHOOK_SECRET` (`whsec_…`, Settings → Webhook). Restart the app.
+3. In Karauti → Settings → Webhook, register `https://<your-domain>/api/webhooks/karauti` (optional: deliveries are also checked every 15 seconds).
+4. **Admin → Auto delivery** lists the Karauti codes you can sell (only suppliers you have connected). Copy a code exactly (codes are case-sensitive) into each package's **Supplier product code**, then set the product's **Delivery → Automatic via Karauti**.
+
+How it works: the same flow and safety rules as Botuwa. Each unit's reference is sent as Karauti's `order_id`; sending the same `order_id` again returns the first order, so a timeout or error never buys twice. Every request is signed with HMAC-SHA256 (merchant ID, timestamp, nonce, method, path, body hash). Karauti status `0` = processing, `1` = delivered, `2` / `11` / `23` = failed (with the reason for staff), `24` = still checking: never retried or refunded, it updates by itself. If Karauti refuses a re-sent order, the order is looked up first, so an order that did go through is never marked failed. Webhooks are verified with the `whsec_` secret, test payloads are ignored, and the order is always re-read from Karauti's API. After an authentication error the background check pauses Karauti for 5 minutes (Karauti locks an address out after repeated failures).
 
 ### Wallet (store credit)
 
@@ -489,7 +501,7 @@ Extension points that are already in the code:
 | Future feature | Where to plug it in |
 | --- | --- |
 | Fonepay / eSewa / Khalti gateway | **APINepal is already integrated** (`src/server/payments/apinepal.ts`, `gateway.ts`, webhook at `src/app/api/webhooks/apinepal`). For another gateway, follow the same pattern: implement a client, store attempts in `GatewayPayment`, verify server-side, then apply through the same confirmation path. |
-| Supplier / top-up API | **Botuwa is already integrated** (`src/server/fulfillment/botuwa.ts`, `auto-delivery.ts`, webhook at `src/app/api/webhooks/botuwa`). For another supplier, follow the same pattern: one `SupplierOrder` row per unit, saved before the request, with an idempotent reference. |
+| Supplier / top-up API | **Botuwa and Karauti are integrated** (`src/server/fulfillment/botuwa.ts`, `karauti.ts`, adapters in `suppliers.ts`, flow in `auto-delivery.ts`, webhooks under `src/app/api/webhooks/`). For another service, add an adapter to `suppliers.ts`: one `SupplierOrder` row per unit, saved before the request, with an idempotent reference. |
 | SMS / WhatsApp / push notifications | Subscribe to domain events (`order.created`, `order.status_changed`, `payment.submitted`, …) in `src/server/events/index.ts`. |
 | Cloud file storage (S3/R2) | Implement the `Storage` interface in `src/server/storage/index.ts`. |
 

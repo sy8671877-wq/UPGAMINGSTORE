@@ -178,7 +178,7 @@ export async function dispatchFulfillment(orderId: string) {
     }
     return;
   }
-  // Botuwa auto top-ups (tracked per unit, see fulfillment/auto-delivery.ts).
+  // Botuwa / Karauti auto top-ups (tracked per unit, see fulfillment/auto-delivery.ts).
   try {
     await startAutoDelivery(orderId);
   } catch (err) {

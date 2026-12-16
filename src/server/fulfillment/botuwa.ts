@@ -1,5 +1,6 @@
 import "server-only";
 import { verifyTimestampedSignature } from "../security/webhook-signature";
+import { SupplierApiError } from "./supplier-error";
 
 /**
  * Botuwa API client (https://botuwa.com/docs) — automatic game top-ups placed on the shop's OWN
@@ -55,15 +56,9 @@ export type BotuwaProduct = {
   enabled: boolean;
 };
 
-export class BotuwaError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly code: string,
-    /** true when the outcome is unknown and the SAME request may be repeated */
-    readonly retryable: boolean,
-  ) {
-    super(message);
+export class BotuwaError extends SupplierApiError {
+  constructor(message: string, status: number, code: string, /** true when the outcome is unknown and the SAME request may be repeated */ retryable: boolean) {
+    super(message, status, code, retryable);
     this.name = "BotuwaError";
   }
 }

@@ -5,7 +5,7 @@ import { creditPaidTopups } from "./wallet/service";
 
 /**
  * A small in-process loop (started from src/instrumentation.ts) that follows work happening at other
- * services: online payments waiting at APINepal and top-ups being delivered by Botuwa. Webhooks make
+ * services: online payments waiting at APINepal and top-ups being delivered by Botuwa or Karauti. Webhooks make
  * this faster on a public server; this loop makes it work without them (e.g. on a laptop) and catches
  * any webhook that was missed. Run ONE app instance, or set BACKGROUND_SYNC=false on the others.
  */

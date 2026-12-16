@@ -17,7 +17,7 @@ import { formatDateTime } from "@/lib/utils";
 import { CopyButton } from "@/components/admin/copy-button";
 import { SupplierOrderCard } from "@/components/admin/supplier-orders";
 import { sendAutoDeliveryAction, switchOrderToAutoDeliveryAction } from "@/app/actions/admin/delivery";
-import { isAutoDeliveryItem, isSwitchableToAutoItem } from "@/server/fulfillment/auto-delivery";
+import { isAutoDeliveryItem, isSwitchableToAutoItem, supplierNames } from "@/server/fulfillment/auto-delivery";
 
 export const metadata = { title: "Order" };
 
@@ -94,18 +94,19 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
             <Panel title="Deliver automatically instead?">
               <p className="mb-3 text-sm text-muted">
                 This order was placed while {order.items.filter(isSwitchableToAutoItem).map((i) => i.productName).filter((n, idx, a) => a.indexOf(n) === idx).join(", ")} was still delivered manually.
-                That product is now set to <strong>Automatic via Botuwa</strong>, so you can send it to Botuwa instead of topping it up by hand.
+                That product is now set to <strong>Automatic via {supplierNames(order.items.filter(isSwitchableToAutoItem).map((i) => i.product.fulfillmentProvider))}</strong>, so you can send it there instead of topping it up by hand.
               </p>
               <p className="mb-3 text-xs text-warning">Only do this if nobody has topped it up by hand yet — otherwise the player gets it twice.</p>
-              <ActionForm action={switchOrderToAutoDeliveryAction} submitLabel="Deliver automatically via Botuwa" confirm="Nobody has topped up this order by hand yet, and you want Botuwa to deliver it now?">
+              <ActionForm action={switchOrderToAutoDeliveryAction} submitLabel="Deliver automatically now" confirm="Nobody has topped up this order by hand yet, and you want it delivered automatically now?">
                 <input type="hidden" name="orderId" value={order.id} />
               </ActionForm>
             </Panel>
           )}
 
           {order.items.some(isAutoDeliveryItem) && (
-            <Panel title="Automatic delivery (Botuwa)">
+            <Panel title={`Automatic delivery (${supplierNames(order.items.filter(isAutoDeliveryItem).map((i) => i.product.fulfillmentProvider))})`}>
               {(() => {
+                const via = supplierNames(order.items.filter(isAutoDeliveryItem).map((i) => i.product.fulfillmentProvider));
                 const units = order.items.filter(isAutoDeliveryItem).reduce((n, i) => n + i.quantity, 0);
                 const sentUnits = new Set(order.supplierOrders.map((s) => `${s.orderItemId}:${s.unitIndex}`)).size;
                 const canSend = can(PERMISSIONS.ORDERS_MANAGE) && (status === "PAID" || status === "PROCESSING") && sentUnits < units;
@@ -113,14 +114,14 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
                   <div className="space-y-3">
                     {order.supplierOrders.length === 0 && (
                       <p className="text-sm text-muted">
-                        {status === "PENDING_PAYMENT" || status === "PENDING_VERIFICATION" ? "Will be sent to Botuwa automatically once the payment is confirmed." : "Nothing was sent to Botuwa for this order."}
+                        {status === "PENDING_PAYMENT" || status === "PENDING_VERIFICATION" ? `Will be sent to ${via} automatically once the payment is confirmed.` : `Nothing was sent to ${via} for this order.`}
                       </p>
                     )}
                     {order.supplierOrders.map((s) => (
                       <SupplierOrderCard key={s.id} s={s} canAct={can(PERMISSIONS.ORDERS_MANAGE)} orderProcessing={status === "PROCESSING"} />
                     ))}
                     {canSend && (
-                      <ActionForm action={sendAutoDeliveryAction} submitLabel={sentUnits ? "Send the remaining items to Botuwa" : "Send to Botuwa now"} variant="secondary" confirm="Send this order's automatic items to Botuwa now?">
+                      <ActionForm action={sendAutoDeliveryAction} submitLabel={sentUnits ? `Send the remaining items to ${via}` : `Send to ${via} now`} variant="secondary" confirm={`Send this order's automatic items to ${via} now?`}>
                         <input type="hidden" name="orderId" value={order.id} />
                       </ActionForm>
                     )}

@@ -151,7 +151,8 @@ export async function savePackageAction(_: FormState, fd: FormData) {
       isActive: bool(fd, "isActive"),
       sortOrder: optInt(fd, "sortOrder") ?? 0,
       maxPerOrder,
-      supplierProductCode: optStr(fd, "supplierProductCode")?.slice(0, 80).toUpperCase() ?? null,
+      // kept as typed: Karauti codes are matched exactly (Botuwa codes are upper-cased when sent)
+      supplierProductCode: optStr(fd, "supplierProductCode")?.replace(/\s+/g, "").slice(0, 80) ?? null,
     };
     if (id) {
       const before = await db.productPackage.findUniqueOrThrow({ where: { id } });

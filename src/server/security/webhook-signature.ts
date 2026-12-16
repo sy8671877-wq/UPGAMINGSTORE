@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 /**
  * Verifies a `t=<unix>,v1=<hex>` webhook signature where v1 = HMAC-SHA256(secret, `${t}.${rawBody}`).
- * Used by APINepal (X-ANP-Signature) and Botuwa (X-Megaknight-Signature). Rejects anything older or
+ * Used by APINepal (X-ANP-Signature), Botuwa (X-Megaknight-Signature) and Karauti (X-Karauti-Signature). Rejects anything older or
  * newer than 5 minutes, and accepts any of several v1 values (sent during a secret rotation).
  */
 export function verifyTimestampedSignature(rawBody: string, header: string | null, secret: string, nowSeconds = Math.floor(Date.now() / 1000)): boolean {

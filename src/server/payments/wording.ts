@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { db } from "@/server/db";
-import { getBotuwaConfig } from "@/server/fulfillment/botuwa";
+import { SUPPLIERS } from "@/server/fulfillment/suppliers";
 import { getStorePaymentSummary } from "./summary";
 
 /**
@@ -9,13 +9,14 @@ import { getStorePaymentSummary } from "./summary";
  * so the footer, About page and search descriptions never promise something checkout does not do.
  *  - online gateway (APINepal): Fonepay QR, eSewa or Khalti, confirmed automatically
  *  - manual Fonepay QR: the customer uploads a screenshot and the team checks it
- *  - automatic delivery: only when Botuwa is configured and an active product uses it
+ *  - automatic delivery: only when Botuwa or Karauti is configured and an active product uses it
  */
 export const getPaymentWording = cache(async () => {
+  const ready = Object.values(SUPPLIERS).filter((sup) => sup.configured()).map((sup) => sup.id);
   const [pay, autoProducts] = await Promise.all([
     getStorePaymentSummary(),
-    getBotuwaConfig()
-      ? db.product.count({ where: { status: "ACTIVE", fulfillmentMode: "AUTOMATIC", category: { isActive: true } } })
+    ready.length
+      ? db.product.count({ where: { status: "ACTIVE", fulfillmentMode: "AUTOMATIC", fulfillmentProvider: { in: ready }, category: { isActive: true } } })
       : Promise.resolve(0),
   ]);
   const { hasOnline, hasManual } = pay;

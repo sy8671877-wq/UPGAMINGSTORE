@@ -9,7 +9,8 @@ import { Check, F, PageHeader, Panel, Sel, Table } from "@/components/admin/ui";
 import { ProductForm } from "@/components/admin/product-form";
 import { adjustStockAction, deleteFieldAction, deletePackageAction, deleteProductAction, saveFieldAction, savePackageAction } from "@/app/actions/admin/catalog";
 import { saveProductDeliveryAction } from "@/app/actions/admin/delivery";
-import { BOTUWA_PROVIDER_ID, getBotuwaConfig, NAME_CHECK_OPTIONS } from "@/server/fulfillment/botuwa";
+import { NAME_CHECK_OPTIONS } from "@/server/fulfillment/botuwa";
+import { getSupplier, SUPPLIERS } from "@/server/fulfillment/suppliers";
 import { Badge } from "@/components/ui/misc";
 import { formatNpr, paisaToNprString } from "@/lib/money";
 import { formatDateTime } from "@/lib/utils";
@@ -55,19 +56,21 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
 
       <Panel title="Delivery">
         {(() => {
-          const isBotuwa = product.fulfillmentMode === "AUTOMATIC" && product.fulfillmentProvider === BOTUWA_PROVIDER_ID;
+          const supplier = product.fulfillmentMode === "AUTOMATIC" ? getSupplier(product.fulfillmentProvider) : null;
           const keys = product.inputFields.map((f) => f.key);
           const playerKey = ["player_id", "user_id", "uid"].find((k) => keys.includes(k)) ?? keys[0];
           const zoneKey = ["zone_id", "server_id", "zone"].find((k) => keys.includes(k));
           return (
             <div className="space-y-4">
               <p className="text-sm text-muted">
-                <strong>Automatic (Botuwa)</strong>: when an order is paid, each package is topped up on your own UniPin / Smile One account through Botuwa, and the order is completed by itself.
-                Every package needs its <strong>Botuwa product code</strong> (e.g. <code>UPFF25</code>, <code>SOML86</code>) — see <Link className="text-neon-soft" href="/admin/delivery">Auto delivery</Link> for the list.
+                <strong>Automatic (Botuwa or Karauti)</strong>: when an order is paid, each package is topped up on your own UniPin / Smile One account through that service, and the order is completed by itself.
+                Every package needs that service&apos;s <strong>product code</strong> in “Supplier product code” (Botuwa e.g. <code>UPFF25</code>, Karauti e.g. <code>UNIFF25</code>) — see <Link className="text-neon-soft" href="/admin/delivery">Auto delivery</Link> for the lists.
                 Failed top-ups come back to you with the reason.
               </p>
-              {!getBotuwaConfig() && <p className="text-sm text-warning">Botuwa is not set up on the server yet (BOTUWA_API_KEY in .env). Orders stay manual until it is.</p>}
-              {isBotuwa && (
+              {supplier && !supplier.configured() && (
+                <p className="text-sm text-warning">{supplier.label} is not set up on the server yet ({supplier.envNames} in .env). Orders stay with staff until it is.</p>
+              )}
+              {supplier && (
                 <p className="text-xs text-faint">
                   Sends player ID from field <code>{playerKey ?? "—"}</code>{zoneKey ? <> and zone ID from <code>{zoneKey}</code></> : null}.
                 </p>
@@ -75,7 +78,12 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
               <ActionForm action={saveProductDeliveryAction} submitLabel="Save delivery settings">
                 <input type="hidden" name="productId" value={product.id} />
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Sel label="Delivery" name="mode" defaultValue={isBotuwa ? "botuwa" : "manual"} options={[["manual", "Manual (staff deliver)"], ["botuwa", "Automatic via Botuwa"]]} />
+                  <Sel
+                    label="Delivery"
+                    name="mode"
+                    defaultValue={supplier?.id ?? "manual"}
+                    options={[["manual", "Manual (staff deliver)"], ...Object.values(SUPPLIERS).map((s): [string, string] => [s.id, `Automatic via ${s.label}${s.configured() ? "" : " (not set up)"}`])]}
+                  />
                   <Sel label="Show player name before payment" name="nameCheck" defaultValue={product.nameCheck ?? ""} options={NAME_CHECK_OPTIONS} />
                 </div>
               </ActionForm>
@@ -211,7 +219,7 @@ function PackageFields({ p }: { p?: { name: string; description: string | null; 
       <F label="Sort order" name="sortOrder" type="number" defaultValue={p?.sortOrder ?? 0} />
       {p?.stock === null || !p ? <F label="Initial stock (if tracking)" name="initialStock" type="number" defaultValue={0} min={0} /> : <div />}
       <F label="Description (optional)" name="description" defaultValue={p?.description} className="sm:col-span-2" />
-      <F label="Botuwa product code" name="supplierProductCode" defaultValue={p?.supplierProductCode} placeholder="e.g. UPFF25" hint="Only for automatic delivery" />
+      <F label="Supplier product code" name="supplierProductCode" defaultValue={p?.supplierProductCode} placeholder="e.g. UPFF25 or UNIFF25" hint="Botuwa or Karauti code — only for automatic delivery" />
       <div className="flex flex-wrap items-center gap-6 sm:col-span-2 xl:col-span-3">
         <Check name="isActive" label="Active (visible)" defaultChecked={p ? p.isActive : true} />
         <Check name="trackStock" label="Track stock" defaultChecked={p ? p.stock !== null : false} />

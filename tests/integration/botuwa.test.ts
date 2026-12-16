@@ -286,7 +286,7 @@ describe("Botuwa automatic delivery (real database, fake Botuwa)", () => {
     expect(await statusOf(order.id)).toBe("PAID"); // manual product: nothing sent
 
     // Still manual: switching is refused.
-    await expect(ad.switchOrderToAutoDelivery(order.id, admin.id)).rejects.toThrow(/Automatic via Botuwa/);
+    await expect(ad.switchOrderToAutoDelivery(order.id, admin.id)).rejects.toThrow(/set to automatic delivery/);
 
     await db.product.update({ where: { id: late.id }, data: { fulfillmentMode: "AUTOMATIC", fulfillmentProvider: "botuwa" } });
     const res = await ad.switchOrderToAutoDelivery(order.id, admin.id);

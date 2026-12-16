@@ -63,13 +63,23 @@ async function systemNote(orderId: string, body: string, visibility: "INTERNAL" 
   await tx.orderNote.create({ data: { orderId, authorId: null, visibility, body: body.slice(0, 2000) } });
 }
 
-export function isAutoDeliveryItem(item: { fulfillmentMode: string; product: { fulfillmentProvider: string } }) {
-  return item.fulfillmentMode === "AUTOMATIC" && !!getSupplier(item.product.fulfillmentProvider);
+type ItemRef = { fulfillmentMode: string; product: { fulfillmentProvider: string }; package: { supplierProvider: string | null } };
+
+/**
+ * The service an order line goes to: the package's own choice when set (e.g. one package only Karauti
+ * sells), otherwise the product's.
+ */
+export function itemProvider(item: Pick<ItemRef, "product" | "package">): string {
+  return item.package.supplierProvider || item.product.fulfillmentProvider;
+}
+
+export function isAutoDeliveryItem(item: ItemRef) {
+  return item.fulfillmentMode === "AUTOMATIC" && !!getSupplier(itemProvider(item));
 }
 
 /** A manual line whose product is now set to automatic delivery (e.g. ordered before the switch). */
-export function isSwitchableToAutoItem(item: { fulfillmentMode: string; product: { fulfillmentProvider: string; fulfillmentMode: string } }) {
-  return item.fulfillmentMode === "MANUAL" && item.product.fulfillmentMode === "AUTOMATIC" && !!getSupplier(item.product.fulfillmentProvider);
+export function isSwitchableToAutoItem(item: ItemRef & { product: { fulfillmentMode: string } }) {
+  return item.fulfillmentMode === "MANUAL" && item.product.fulfillmentMode === "AUTOMATIC" && !!getSupplier(itemProvider(item));
 }
 
 /** "Botuwa", "Karauti" or "Botuwa and Karauti" for the given provider ids. */
@@ -83,14 +93,14 @@ export function supplierNames(ids: Iterable<string>) {
  * switched to automatic delivery), then sends them. Staff must not have delivered them by hand already.
  */
 export async function switchOrderToAutoDelivery(orderId: string, actorId: string): Promise<{ switched: number; sent: number; problems: string[] }> {
-  const order = await db.order.findUniqueOrThrow({ where: { id: orderId }, include: { items: { include: { product: true } } } });
+  const order = await db.order.findUniqueOrThrow({ where: { id: orderId }, include: { items: { include: { product: true, package: true } } } });
   if (order.status !== "PAID" && order.status !== "PROCESSING") throw new OrderError("Only Paid or Processing orders can be delivered automatically.");
   const items = order.items.filter(isSwitchableToAutoItem);
   if (items.length === 0) throw new OrderError("No item in this order belongs to a product set to automatic delivery.");
-  const notReady = [...new Set(items.map((i) => getSupplier(i.product.fulfillmentProvider)!).filter((s) => !s.configured()))];
+  const notReady = [...new Set(items.map((i) => getSupplier(itemProvider(i))!).filter((s) => !s.configured()))];
   if (notReady.length) throw new OrderError(notReady.map((s) => `${s.label} is not set up on the server (${s.envNames}).`).join(" "));
   const ids = items.map((i) => i.id);
-  const names = supplierNames(items.map((i) => i.product.fulfillmentProvider));
+  const names = supplierNames(items.map(itemProvider));
   await db.$transaction(async (tx) => {
     const res = await tx.orderItem.updateMany({ where: { id: { in: ids }, orderId, fulfillmentMode: "MANUAL" }, data: { fulfillmentMode: "AUTOMATIC" } });
     if (res.count === 0) throw new OrderError("These items were already switched.");
@@ -118,7 +128,7 @@ export async function startAutoDelivery(orderId: string, opts: { actorId?: strin
   if (order.status !== "PAID" && order.status !== "PROCESSING") return { sent: 0, problems: [] };
 
   // No service behind any automatic line is set up: leave the whole order to staff.
-  const services = [...new Set(autoItems.map((i) => getSupplier(i.product.fulfillmentProvider)!))];
+  const services = [...new Set(autoItems.map((i) => getSupplier(itemProvider(i))!))];
   if (services.every((s) => !s.configured())) {
     const msg = `Automatic delivery was skipped because ${services.map((s) => `${s.label} is not set up on the server (${s.envNames})`).join(" and ")}. Deliver this order manually.`;
     if (!(await db.orderNote.findFirst({ where: { orderId, body: msg } }))) await systemNote(orderId, msg);
@@ -128,7 +138,7 @@ export async function startAutoDelivery(orderId: string, opts: { actorId?: strin
   const problems: string[] = [];
   const plans: Prisma.SupplierOrderCreateManyInput[] = [];
   autoItems.forEach((item) => {
-    const supplier = getSupplier(item.product.fulfillmentProvider)!;
+    const supplier = getSupplier(itemProvider(item))!;
     const position = order.items.findIndex((i) => i.id === item.id) + 1;
     if (!supplier.configured()) {
       problems.push(`${item.productName} – ${item.packageName}: ${supplier.label} is not set up on the server (${supplier.envNames}).`);
@@ -295,7 +305,7 @@ export async function syncSupplierOrder(id: string): Promise<SupplierOrderRow["s
 export async function reconcileOrder(orderId: string) {
   const order = await db.order.findUniqueOrThrow({
     where: { id: orderId },
-    include: { items: { include: { product: true } }, supplierOrders: { where: { superseded: false } } },
+    include: { items: { include: { product: true, package: true } }, supplierOrders: { where: { superseded: false } } },
   });
   const autoItems = order.items.filter(isAutoDeliveryItem);
   const allUnitsDelivered = autoItems.every((item) =>

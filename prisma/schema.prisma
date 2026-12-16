@@ -169,7 +169,8 @@ model ProductPackage {
   isActive            Boolean   @default(true)
   sortOrder           Int       @default(0)
   maxPerOrder         Int       @default(10)
-  supplierProductCode String? // reserved for future supplier API mapping
+  supplierProductCode String? // the supplier's code for this package (automatic delivery)
+  supplierProvider    String? // "botuwa" | "karauti": this package's service; null = the product's
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 

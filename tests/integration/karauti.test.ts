@@ -339,6 +339,51 @@ describe("Karauti automatic delivery (real database, fake Karauti)", () => {
     expect(done.deliveryNote).not.toContain("FAKE");
   });
 
+  it("a package set to Karauti goes to Karauti even when its product uses Botuwa", async () => {
+    const category = await db.category.findFirstOrThrow();
+    const p = await db.product.create({
+      data: {
+        name: `KT Mixed ${tag}`, slug: `kt-mixed-${tag}`, categoryId: category.id, status: "ACTIVE", fulfillmentMode: "AUTOMATIC", fulfillmentProvider: "botuwa",
+        packages: {
+          create: [
+            { name: "25 Diamonds", pricePaisa: 3500, supplierProductCode: "UPFF25" },
+            { name: "Weekly Lite", pricePaisa: 8000, supplierProductCode: "UNIFFWL", supplierProvider: "karauti" },
+          ],
+        },
+        inputFields: { create: [{ key: "player_id", label: "Player ID", type: "NUMBER" as const, isRequired: true, sortOrder: 0 }] },
+      },
+      include: { packages: true },
+    });
+    ids.products.push(p.id);
+    const lite = p.packages.find((x) => x.name === "Weekly Lite")!.id;
+    const diamonds = p.packages.find((x) => x.name === "25 Diamonds")!.id;
+
+    // Only the Karauti package: sent there and completed.
+    const order = await paidOrder([{ packageId: lite, fields: { player_id: "1234567890" } }]);
+    await dispatchFulfillment(order.id);
+    const [row] = await rowsOf(order.id);
+    expect(row).toMatchObject({ provider: "karauti", productCode: "UNIFFWL" });
+    deliver(row!.externalRef);
+    await syncAll(order.id);
+    expect(await statusOf(order.id)).toBe("COMPLETED");
+
+    // Both packages (Botuwa not set up here): the Weekly Lite still goes to Karauti, the diamonds are left to staff.
+    const mixed = await paidOrder([
+      { packageId: diamonds, fields: { player_id: "1234567890" } },
+      { packageId: lite, fields: { player_id: "1234567890" } },
+    ]);
+    await dispatchFulfillment(mixed.id);
+    const rows = await rowsOf(mixed.id);
+    expect(rows.map((r) => r.provider)).toEqual(["karauti"]);
+    expect((await notesOf(mixed.id)).join("\n")).toMatch(/25 Diamonds: Botuwa is not set up/);
+    deliver(rows[0]!.externalRef);
+    await syncAll(mixed.id);
+    expect(await statusOf(mixed.id)).toBe("PROCESSING"); // diamonds still need staff
+
+    // The database only accepts known services.
+    await expect(db.productPackage.update({ where: { id: lite }, data: { supplierProvider: "acme" } })).rejects.toThrow();
+  });
+
   it("without Karauti keys the order is left to staff with a note", async () => {
     delete process.env.KARAUTI_SECRET_KEY;
     const order = await paidOrder([{ packageId: ids.pkg, fields: { player_id: "1212121212" } }]);

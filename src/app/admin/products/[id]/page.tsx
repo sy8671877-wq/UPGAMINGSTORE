@@ -102,6 +102,7 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
                 <span>{formatNpr(p.pricePaisa)}</span>
                 <span className="text-faint">cost {formatNpr(p.costPaisa)}</span>
                 {p.resellerPricePaisa !== null && <span className="text-neon-soft">reseller {formatNpr(p.resellerPricePaisa)}</span>}
+                {p.supplierProvider && <Badge tone="info">via {getSupplier(p.supplierProvider)?.label ?? p.supplierProvider}</Badge>}
                 <span className="text-faint">margin {formatNpr(p.pricePaisa - p.costPaisa)}</span>
                 <span>{p.stock === null ? <span className="text-faint">∞ stock</span> : <Badge tone={p.stock <= 3 ? "warning" : "neutral"}>{p.stock} in stock</Badge>}</span>
                 {!p.isActive && <Badge>hidden</Badge>}
@@ -209,7 +210,7 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
   );
 }
 
-function PackageFields({ p }: { p?: { name: string; description: string | null; pricePaisa: number; compareAtPaisa: number | null; costPaisa: number; resellerPricePaisa: number | null; stock: number | null; isActive: boolean; sortOrder: number; maxPerOrder: number; supplierProductCode: string | null } }) {
+function PackageFields({ p }: { p?: { name: string; description: string | null; pricePaisa: number; compareAtPaisa: number | null; costPaisa: number; resellerPricePaisa: number | null; stock: number | null; isActive: boolean; sortOrder: number; maxPerOrder: number; supplierProductCode: string | null; supplierProvider: string | null } }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       <F label="Package name" name="name" defaultValue={p?.name} required placeholder="e.g. 520 Diamonds" className="sm:col-span-2 xl:col-span-3" />
@@ -222,6 +223,12 @@ function PackageFields({ p }: { p?: { name: string; description: string | null; 
       {p?.stock === null || !p ? <F label="Initial stock (if tracking)" name="initialStock" type="number" defaultValue={0} min={0} /> : <div />}
       <F label="Description (optional)" name="description" defaultValue={p?.description} className="sm:col-span-2" />
       <F label="Supplier product code" name="supplierProductCode" defaultValue={p?.supplierProductCode} placeholder="e.g. UPFF25 or UNIFF25" hint="Botuwa or Karauti code — only for automatic delivery" />
+      <Sel
+        label="Service for this package"
+        name="supplierProvider"
+        defaultValue={p?.supplierProvider ?? ""}
+        options={[["", "Same as product (Delivery above)"], ...Object.values(SUPPLIERS).map((s): [string, string] => [s.id, `${s.label} only for this package`])]}
+      />
       <div className="flex flex-wrap items-center gap-6 sm:col-span-2 xl:col-span-3">
         <Check name="isActive" label="Active (visible)" defaultChecked={p ? p.isActive : true} />
         <Check name="trackStock" label="Track stock" defaultChecked={p ? p.stock !== null : false} />

@@ -17,7 +17,7 @@ import { formatDateTime } from "@/lib/utils";
 import { CopyButton } from "@/components/admin/copy-button";
 import { SupplierOrderCard } from "@/components/admin/supplier-orders";
 import { sendAutoDeliveryAction, switchOrderToAutoDeliveryAction } from "@/app/actions/admin/delivery";
-import { isAutoDeliveryItem, isSwitchableToAutoItem, supplierNames } from "@/server/fulfillment/auto-delivery";
+import { isAutoDeliveryItem, isSwitchableToAutoItem, itemProvider, supplierNames } from "@/server/fulfillment/auto-delivery";
 
 export const metadata = { title: "Order" };
 
@@ -27,7 +27,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   const order = await db.order.findUnique({
     where: { id },
     include: {
-      items: { include: { product: { select: { fulfillmentProvider: true, fulfillmentMode: true } } } },
+      items: { include: { product: { select: { fulfillmentProvider: true, fulfillmentMode: true } }, package: { select: { supplierProvider: true } } } },
       supplierOrders: { orderBy: [{ orderItemId: "asc" }, { unitIndex: "asc" }, { attempt: "asc" }] },
       user: { select: { id: true, name: true } },
       payments: { orderBy: { createdAt: "desc" }, include: { screenshots: true, verifiedBy: { select: { name: true } } } },
@@ -94,7 +94,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
             <Panel title="Deliver automatically instead?">
               <p className="mb-3 text-sm text-muted">
                 This order was placed while {order.items.filter(isSwitchableToAutoItem).map((i) => i.productName).filter((n, idx, a) => a.indexOf(n) === idx).join(", ")} was still delivered manually.
-                That product is now set to <strong>Automatic via {supplierNames(order.items.filter(isSwitchableToAutoItem).map((i) => i.product.fulfillmentProvider))}</strong>, so you can send it there instead of topping it up by hand.
+                That product is now set to <strong>Automatic via {supplierNames(order.items.filter(isSwitchableToAutoItem).map(itemProvider))}</strong>, so you can send it there instead of topping it up by hand.
               </p>
               <p className="mb-3 text-xs text-warning">Only do this if nobody has topped it up by hand yet — otherwise the player gets it twice.</p>
               <ActionForm action={switchOrderToAutoDeliveryAction} submitLabel="Deliver automatically now" confirm="Nobody has topped up this order by hand yet, and you want it delivered automatically now?">
@@ -104,9 +104,9 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
           )}
 
           {order.items.some(isAutoDeliveryItem) && (
-            <Panel title={`Automatic delivery (${supplierNames(order.items.filter(isAutoDeliveryItem).map((i) => i.product.fulfillmentProvider))})`}>
+            <Panel title={`Automatic delivery (${supplierNames(order.items.filter(isAutoDeliveryItem).map(itemProvider))})`}>
               {(() => {
-                const via = supplierNames(order.items.filter(isAutoDeliveryItem).map((i) => i.product.fulfillmentProvider));
+                const via = supplierNames(order.items.filter(isAutoDeliveryItem).map(itemProvider));
                 const units = order.items.filter(isAutoDeliveryItem).reduce((n, i) => n + i.quantity, 0);
                 const sentUnits = new Set(order.supplierOrders.map((s) => `${s.orderItemId}:${s.unitIndex}`)).size;
                 const canSend = can(PERMISSIONS.ORDERS_MANAGE) && (status === "PAID" || status === "PROCESSING") && sentUnits < units;

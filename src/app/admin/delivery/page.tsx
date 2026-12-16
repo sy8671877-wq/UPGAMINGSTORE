@@ -192,7 +192,7 @@ export default async function DeliveryPage() {
             <tbody>
               {autoProducts.flatMap((p) =>
                 p.packages.map((pk) => {
-                  if (p.fulfillmentProvider === KARAUTI_PROVIDER_ID) {
+                  if ((pk.supplierProvider || p.fulfillmentProvider) === KARAUTI_PROVIDER_ID) {
                     const kCode = pk.supplierProductCode?.trim() ?? "";
                     const km = kByCode.get(kCode);
                     return (

@@ -35,9 +35,12 @@ export async function saveProductDeliveryAction(_: FormState, fd: FormData) {
     if (nameCheck && !NAME_CHECK_OPTIONS.some(([v]) => v === nameCheck)) throw new AdminError("Unknown name check.");
     const product = await db.product.findUniqueOrThrow({ where: { id: productId }, include: { packages: true } });
     if (supplier) {
-      const missing = product.packages.filter((p) => p.isActive && !supplier.normalizeCode(p.supplierProductCode));
+      // Each package goes to its own service when one is chosen on it, otherwise to this one.
+      const missing = product.packages.filter((p) => p.isActive && !(getSupplier(p.supplierProvider) ?? supplier).normalizeCode(p.supplierProductCode));
       if (missing.length) {
-        throw new AdminError(`Add a ${supplier.label} product code to every active package first (missing or invalid: ${missing.map((p) => p.name).join(", ")}).`);
+        throw new AdminError(
+          `Add a valid product code to every active package first (missing or invalid: ${missing.map((p) => `${p.name} → ${(getSupplier(p.supplierProvider) ?? supplier).label}`).join(", ")}).`,
+        );
       }
     }
     await db.product.update({

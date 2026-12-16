@@ -9,6 +9,7 @@ import { storeUploadedImage } from "@/server/storage/images";
 import { storage } from "@/server/storage";
 import { nprToPaisa } from "@/lib/money";
 import { slugify } from "@/lib/utils";
+import { getSupplier, SUPPLIERS } from "@/server/fulfillment/suppliers";
 import type { FormState } from "@/lib/validation";
 
 const P = PERMISSIONS.PRODUCTS_MANAGE;
@@ -145,6 +146,16 @@ export async function savePackageAction(_: FormState, fd: FormData) {
     const maxPerOrder = optInt(fd, "maxPerOrder") ?? 10;
     if (maxPerOrder < 1 || maxPerOrder > 100) throw new AdminError("Max per order must be 1–100.");
     const trackStock = bool(fd, "trackStock");
+    const supplierProvider = optStr(fd, "supplierProvider") || null;
+    if (supplierProvider && !(supplierProvider in SUPPLIERS)) throw new AdminError("Unknown delivery service.");
+    const supplierProductCode = optStr(fd, "supplierProductCode")?.replace(/\s+/g, "").slice(0, 80) ?? null;
+    const product = await db.product.findUniqueOrThrow({ where: { id: productId } });
+    // A product already on automatic delivery: this package must carry a valid code for the service it goes to.
+    const isActive = bool(fd, "isActive");
+    if (product.fulfillmentMode === "AUTOMATIC" && isActive) {
+      const service = getSupplier(supplierProvider || product.fulfillmentProvider);
+      if (service && !service.normalizeCode(supplierProductCode)) throw new AdminError(`This product is delivered automatically: add a valid ${service.label} product code for this package.`);
+    }
     const data = {
       name: name.slice(0, 80),
       description: optStr(fd, "description")?.slice(0, 200) ?? null,
@@ -152,11 +163,12 @@ export async function savePackageAction(_: FormState, fd: FormData) {
       compareAtPaisa: compareAtPaisa && compareAtPaisa > pricePaisa ? compareAtPaisa : null,
       costPaisa,
       resellerPricePaisa,
-      isActive: bool(fd, "isActive"),
+      isActive,
       sortOrder: optInt(fd, "sortOrder") ?? 0,
       maxPerOrder,
       // kept as typed: Karauti codes are matched exactly (Botuwa codes are upper-cased when sent)
-      supplierProductCode: optStr(fd, "supplierProductCode")?.replace(/\s+/g, "").slice(0, 80) ?? null,
+      supplierProductCode,
+      supplierProvider,
     };
     if (id) {
       const before = await db.productPackage.findUniqueOrThrow({ where: { id } });
@@ -169,6 +181,7 @@ export async function savePackageAction(_: FormState, fd: FormData) {
           await tx.inventoryMovement.create({ data: { packageId: id, change: initial, stockAfter: initial, reason: "MANUAL_ADJUSTMENT", note: "Stock tracking enabled", actorId: user.id } });
         }
         await tx.productPackage.update({ where: { id }, data: { ...data, ...stockUpdate } });
+        const serviceChanged = before.supplierProvider !== supplierProvider;
         const priceChanged = before.pricePaisa !== pricePaisa || before.costPaisa !== costPaisa || before.resellerPricePaisa !== resellerPricePaisa;
         const np = (v: number | null) => (v === null ? "none" : String(v / 100));
         await audit({
@@ -176,7 +189,7 @@ export async function savePackageAction(_: FormState, fd: FormData) {
           action: priceChanged ? "package.price" : "package.update",
           entityType: "ProductPackage",
           entityId: id,
-          summary: `Updated package ${data.name}${priceChanged ? ` — price ${before.pricePaisa / 100}→${pricePaisa / 100}, cost ${before.costPaisa / 100}→${costPaisa / 100}, reseller ${np(before.resellerPricePaisa)}→${np(resellerPricePaisa)}` : ""}`,
+          summary: `Updated package ${data.name}${priceChanged ? ` — price ${before.pricePaisa / 100}→${pricePaisa / 100}, cost ${before.costPaisa / 100}→${costPaisa / 100}, reseller ${np(before.resellerPricePaisa)}→${np(resellerPricePaisa)}` : ""}${serviceChanged ? ` — service ${before.supplierProvider ?? "product's"}→${supplierProvider ?? "product's"}` : ""}`,
         }, tx);
       });
       return "Package saved.";

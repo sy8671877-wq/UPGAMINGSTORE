@@ -3,6 +3,8 @@ import { getFaqs } from "@/server/content/queries";
 import { ContentPage } from "@/components/store/content-page";
 import { ButtonLink } from "@/components/ui/button";
 import { pageMeta } from "@/server/seo";
+import type { FAQPage } from "schema-dts";
+import { JsonLd } from "@/components/json-ld";
 
 export async function generateMetadata() {
   return pageMeta({ title: "FAQ", path: "/faq", description: "Answers to common questions about {store}: paying with Fonepay QR, finding your player ID, delivery times, refunds and order tracking." });
@@ -12,6 +14,15 @@ export default async function FaqPage() {
   const faqs = await getFaqs();
   return (
     <ContentPage eyebrow="Help centre" title="Frequently asked questions">
+      {faqs.length > 0 && (
+        <JsonLd<FAQPage>
+          data={{
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            mainEntity: faqs.map((f) => ({ "@type": "Question", name: f.question, acceptedAnswer: { "@type": "Answer", text: f.answer } })),
+          }}
+        />
+      )}
       <div className="space-y-3">
         {faqs.map((f) => (
           <details key={f.id} className="group surface [&_summary::-webkit-details-marker]:hidden">

@@ -10,8 +10,11 @@ import { RichText } from "@/components/ui/misc";
 import { getBuyMethods, getStorePaymentSummary } from "@/server/payments/summary";
 import { getCurrentUser } from "@/server/auth/session";
 import { db } from "@/server/db";
-import { pageMeta } from "@/server/seo";
-import { formatNpr } from "@/lib/money";
+import { absoluteUrl, pageMeta } from "@/server/seo";
+import { formatNpr, paisaToNprString } from "@/lib/money";
+import type { BreadcrumbList, Product, WithContext } from "schema-dts";
+import { JsonLd } from "@/components/json-ld";
+import type { ProductDetail } from "@/server/catalog/queries";
 import { mediaUrl } from "@/lib/utils";
 
 type Params = Promise<{ slug: string }>;
@@ -34,6 +37,53 @@ export async function generateMetadata({ params }: { params: Params }) {
   });
 }
 
+/** Product + price range from the active packages. No ratings, reviews or stock counts: the store has none to report. */
+function productLd(p: ProductDetail): WithContext<Product> {
+  const url = absoluteUrl(`/products/${p.slug}`);
+  const image = mediaUrl(p.imageKey);
+  const text = (p.shortDescription ?? p.description ?? "").replace(/[#*_`>]/g, "").replace(/\s+/g, " ").trim();
+  const prices = p.packages.map((k) => k.pricePaisa);
+  // A package with stock 0 shows "Out of stock" on the page; stock null means not tracked (available).
+  const available = p.packages.some((k) => k.stock !== 0);
+  return {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: p.name,
+    ...(text ? { description: text } : {}),
+    ...(image ? { image: absoluteUrl(image) } : {}),
+    url,
+    category: p.category.name,
+    ...(prices.length
+      ? {
+          offers: {
+            "@type": "AggregateOffer",
+            priceCurrency: "NPR",
+            lowPrice: paisaToNprString(Math.min(...prices)),
+            highPrice: paisaToNprString(Math.max(...prices)),
+            offerCount: p.packages.length,
+            availability: available ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+            url,
+          },
+        }
+      : {}),
+  };
+}
+
+/** Home > Games > category > product (the page's breadcrumb, plus Home). */
+function breadcrumbLd(p: ProductDetail): WithContext<BreadcrumbList> {
+  const crumbs: [string, string][] = [
+    ["Home", "/"],
+    ["Games", "/games"],
+    [p.category.name, `/categories/${p.category.slug}`],
+    [p.name, `/products/${p.slug}`],
+  ];
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: crumbs.map(([name, path], i) => ({ "@type": "ListItem", position: i + 1, name, item: absoluteUrl(path) })),
+  };
+}
+
 export default async function ProductPage({ params }: { params: Params }) {
   const { slug } = await params;
   const [product, settings, pay, user] = await Promise.all([getProductBySlug(slug), getSettings(), getStorePaymentSummary(), getCurrentUser()]);
@@ -51,6 +101,8 @@ export default async function ProductPage({ params }: { params: Params }) {
 
   return (
     <div className="container-x py-8 sm:py-12">
+      <JsonLd<Product> data={productLd(product)} />
+      <JsonLd<BreadcrumbList> data={breadcrumbLd(product)} />
       <nav className="mb-6 text-sm text-faint" aria-label="Breadcrumb">
         <Link href="/games" className="hover:text-fg">Games</Link> /{" "}
         <Link href={`/categories/${product.category.slug}`} className="hover:text-fg">{product.category.name}</Link> /{" "}

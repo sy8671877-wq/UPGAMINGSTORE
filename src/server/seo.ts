@@ -2,6 +2,7 @@ import "server-only";
 import type { Metadata } from "next";
 import { getSettings } from "@/server/settings";
 import { clip, fitDescription } from "@/lib/seo-text";
+import { env } from "@/server/env";
 
 type PageMeta = {
   /** Short page title; the root layout adds " · <store name>". */
@@ -36,4 +37,9 @@ export async function pageMeta({ title, description, path, image, noindex }: Pag
     twitter: { card: image ? "summary_large_image" : "summary", title: fullTitle, description: desc, images: image ? [image] : undefined },
     ...(noindex ? { robots: { index: false, follow: false } } : {}),
   };
+}
+
+/** Absolute address on this site (APP_URL + path), for structured data and share tags. */
+export function absoluteUrl(path: string): string {
+  return path === "/" ? env.appUrl : `${env.appUrl}${path.startsWith("/") ? path : `/${path}`}`;
 }

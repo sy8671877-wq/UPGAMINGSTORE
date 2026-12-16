@@ -51,6 +51,7 @@
     "dotenv": "^18.0.10",
     "postcss": "^8.5.35",
     "prisma": "^7.10.1",
+    "schema-dts": "^2.1.0",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",

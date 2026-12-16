@@ -38,7 +38,7 @@ export function MobileTabBar({ signedIn }: { signedIn: boolean }) {
             className="flex flex-1 flex-col items-center gap-0.5 pb-2 text-[10px] font-medium text-faint"
             aria-current={active("/account/wallet") ? "page" : undefined}
           >
-            <span className="-mt-5 grid size-12 place-items-center rounded-full border-4 border-ink bg-gradient-to-br from-neon to-violet text-white shadow-glow-sm">
+            <span className="-mt-5 grid size-12 place-items-center rounded-full border-4 border-ink bg-gradient-to-br from-neon to-[#cfcfcf] text-ink shadow-glow-sm">
               <Plus className="size-5" />
             </span>
             <span className={cn(active("/account/wallet") && "text-neon-soft")}>Wallet</span>

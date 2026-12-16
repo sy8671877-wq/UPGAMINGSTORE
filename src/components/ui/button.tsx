@@ -9,7 +9,7 @@ const base =
   "inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-all duration-200 disabled:pointer-events-none disabled:opacity-50 select-none whitespace-nowrap";
 const variants: Record<Variant, string> = {
   primary:
-    "bg-gradient-to-r from-neon to-violet text-white shadow-[0_0_24px_-6px_rgb(168_85_247/0.7)] hover:shadow-[0_0_32px_-4px_rgb(168_85_247/0.9)] hover:brightness-110 active:scale-[0.98]",
+    "bg-gradient-to-r from-neon to-[#cfcfcf] text-ink shadow-[0_0_24px_-8px_rgb(255_255_255/0.45)] hover:shadow-[0_0_30px_-6px_rgb(255_255_255/0.6)] hover:brightness-110 active:scale-[0.98]",
   secondary: "bg-coal-2 text-fg border border-line hover:border-neon/60 hover:bg-coal-3",
   ghost: "text-muted hover:text-fg hover:bg-coal-2",
   danger: "bg-danger/15 text-danger border border-danger/30 hover:bg-danger/25",

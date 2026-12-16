@@ -1,19 +1,19 @@
 @import "tailwindcss";
 
 @theme {
-  --color-ink: #050409;          /* deep black — main background */
-  --color-coal: #0f0d15;         /* dark charcoal — secondary background */
-  --color-coal-2: #17141f;       /* raised surfaces */
-  --color-coal-3: #211d2b;       /* inputs, hover */
-  --color-line: #2a2535;         /* borders */
-  --color-line-strong: #3a3348;
-  --color-neon: #a855f7;         /* primary accent — neon purple */
-  --color-neon-soft: #c084fc;
-  --color-violet: #7c3aed;       /* secondary accent — electric violet */
-  --color-violet-deep: #5b21b6;
-  --color-fg: #f6f4fb;           /* primary text */
-  --color-muted: #a7a2b5;        /* secondary text */
-  --color-faint: #6f6a7d;
+  --color-ink: #000000;          /* pure black — main background (logo) */
+  --color-coal: #0b0b0b;         /* near black — secondary background */
+  --color-coal-2: #131313;       /* raised surfaces */
+  --color-coal-3: #1c1c1c;       /* inputs, hover */
+  --color-line: #272727;         /* borders */
+  --color-line-strong: #3d3d3d;
+  --color-neon: #ffffff;         /* primary accent — logo white */
+  --color-neon-soft: #d4d4d4;    /* silver accent text */
+  --color-violet: #9a9a9a;       /* secondary accent — steel grey (chrome gradients) */
+  --color-violet-deep: #3a3a3a;
+  --color-fg: #fafafa;           /* primary text */
+  --color-muted: #a3a3a3;        /* secondary text */
+  --color-faint: #737373;
   --color-success: #34d399;
   --color-warning: #fbbf24;
   --color-danger: #f87171;
@@ -23,8 +23,8 @@
   --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
 
   --radius-card: 1.125rem;
-  --shadow-glow: 0 0 0 1px rgb(168 85 247 / 0.35), 0 8px 40px -8px rgb(168 85 247 / 0.45);
-  --shadow-glow-sm: 0 0 24px -6px rgb(168 85 247 / 0.55);
+  --shadow-glow: 0 0 0 1px rgb(255 255 255 / 0.22), 0 8px 40px -12px rgb(255 255 255 / 0.22);
+  --shadow-glow-sm: 0 0 22px -8px rgb(255 255 255 / 0.4);
 }
 
 @layer base {
@@ -46,7 +46,7 @@
     text-wrap: balance;
   }
   ::selection {
-    background: rgb(168 85 247 / 0.45);
+    background: rgb(255 255 255 / 0.25);
   }
   :focus-visible {
     outline: 2px solid var(--color-neon-soft);
@@ -72,14 +72,20 @@
     .container-x { padding-inline: 2rem; }
   }
 
+  /* Shield cut: the pointed bottom of the UP logo, as a clipped bottom edge. */
+  .shield-cut {
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 14px 100%, 0 calc(100% - 14px));
+  }
+
   .surface {
     background: linear-gradient(180deg, rgb(255 255 255 / 0.025), transparent 60%), var(--color-coal);
     border: 1px solid var(--color-line);
     border-radius: var(--radius-card);
   }
 
-  .neon-text {
-    background: linear-gradient(92deg, #e9d5ff 0%, var(--color-neon) 45%, var(--color-violet) 100%);
+  /* Brushed-silver text, like the crown in the logo. */
+  .neon-text, .chrome-text {
+    background: linear-gradient(180deg, #ffffff 0%, #ffffff 45%, #a3a3a3 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
@@ -87,8 +93,8 @@
 
   .grid-bg {
     background-image:
-      linear-gradient(rgb(168 85 247 / 0.07) 1px, transparent 1px),
-      linear-gradient(90deg, rgb(168 85 247 / 0.07) 1px, transparent 1px);
+      linear-gradient(rgb(255 255 255 / 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(255 255 255 / 0.045) 1px, transparent 1px);
     background-size: 44px 44px;
     mask-image: radial-gradient(ellipse at 50% 30%, black 20%, transparent 75%);
   }

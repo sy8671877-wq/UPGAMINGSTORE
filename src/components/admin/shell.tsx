@@ -52,7 +52,7 @@ export function AdminShell({
           <Link key={n.href} href={n.href} className={cn("flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition", active ? "bg-neon/15 text-fg ring-1 ring-neon/30" : "text-muted hover:bg-coal-2 hover:text-fg")}>
             <n.icon className={cn("size-4", active && "text-neon-soft")} />
             <span className="flex-1">{n.label}</span>
-            {count > 0 && <span className={cn("rounded-full px-1.5 text-[11px] font-bold", n.badge === "payments" ? "bg-warning text-ink" : "bg-neon text-white")}>{count}</span>}
+            {count > 0 && <span className={cn("rounded-full px-1.5 text-[11px] font-bold", n.badge === "payments" ? "bg-warning text-ink" : "bg-neon text-ink")}>{count}</span>}
           </Link>
         );
       })}

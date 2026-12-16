@@ -70,7 +70,7 @@ const productSchema = z.object({
   description: z.string().max(5000).nullable(),
   instructions: z.string().max(1000).nullable(),
   deliveryTimeText: z.string().max(100).nullable(),
-  accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Accent colour must look like #a855f7").nullable(),
+  accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Accent colour must look like #ffffff").nullable(),
   sortOrder: z.number().int(),
 });
 

@@ -28,8 +28,8 @@ export default async function HomePage() {
       {/* HERO */}
       <section className="relative overflow-hidden border-b border-line">
         <div className="grid-bg absolute inset-0" aria-hidden />
-        <div className="absolute -left-40 -top-40 size-[34rem] rounded-full bg-neon/20 blur-[120px]" aria-hidden />
-        <div className="absolute -right-40 top-20 size-[28rem] rounded-full bg-violet/25 blur-[120px]" aria-hidden />
+        <div className="absolute -left-40 -top-40 size-[34rem] rounded-full bg-white/[0.07] blur-[120px]" aria-hidden />
+        <div className="absolute -right-40 top-20 size-[28rem] rounded-full bg-white/[0.04] blur-[120px]" aria-hidden />
         <div className="container-x relative grid items-center gap-10 py-6 sm:py-20 lg:grid-cols-[1.15fr_1fr] lg:py-24">
           <div>
             <p className="eyebrow mb-2 flex items-center gap-2 text-[10px] sm:mb-4 sm:text-xs">
@@ -57,7 +57,7 @@ export default async function HomePage() {
                   className="h-13 w-full rounded-2xl border border-line-strong bg-coal/80 pl-12 pr-4 text-sm backdrop-blur placeholder:text-faint focus:border-neon focus:outline-none focus:ring-4 focus:ring-neon/15 sm:text-base"
                 />
               </label>
-              <button className="h-13 rounded-2xl bg-gradient-to-r from-neon to-violet px-5 font-semibold text-white shadow-glow-sm transition hover:brightness-110 sm:px-7">
+              <button className="h-13 rounded-2xl bg-gradient-to-r from-neon to-[#cfcfcf] px-5 font-semibold text-ink shadow-glow-sm transition hover:brightness-110 sm:px-7">
                 Search
               </button>
             </form>
@@ -252,9 +252,9 @@ function HeroEmblem() {
     <div className="relative h-full w-full">
       <div className="absolute inset-[8%] rounded-full border border-neon/30" />
       <div className="absolute inset-[20%] rounded-full border border-violet/40" />
-      <div className="absolute inset-[32%] rounded-full bg-gradient-to-br from-neon/30 to-violet/30 blur-2xl" />
+      <div className="absolute inset-[32%] rounded-full bg-white/10 blur-3xl" />
       <div className="absolute inset-0 grid place-items-center animate-float-slow">
-        <LogoMark className="size-40 drop-shadow-[0_0_40px_rgba(168,85,247,0.6)]" />
+        <LogoMark className="size-56 drop-shadow-[0_0_40px_rgba(255,255,255,0.25)]" />
       </div>
       {[
         ["top-[10%] left-[6%]", "Verified payments"],

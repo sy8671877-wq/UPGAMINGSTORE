@@ -98,7 +98,7 @@ export function F({
 export function Check({ label, name, defaultChecked }: { label: string; name: string; defaultChecked?: boolean }) {
   return (
     <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" name={name} defaultChecked={defaultChecked} className="size-4 accent-[#a855f7]" /> {label}
+      <input type="checkbox" name={name} defaultChecked={defaultChecked} className="size-4 accent-white" /> {label}
     </label>
   );
 }

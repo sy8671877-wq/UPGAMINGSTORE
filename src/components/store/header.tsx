@@ -80,7 +80,7 @@ export function Header({ storeName, user }: { storeName: string; user: { name: s
           <Link href="/cart" className="relative grid size-10 place-items-center rounded-xl text-muted hover:bg-coal-2 hover:text-fg" aria-label={`Cart, ${count} items`}>
             <ShoppingCart className="size-5" />
             {count > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 grid min-w-5 place-items-center rounded-full bg-neon px-1 text-[11px] font-bold text-white shadow-glow-sm">
+              <span className="absolute -right-0.5 -top-0.5 grid min-w-5 place-items-center rounded-full bg-neon px-1 text-[11px] font-bold text-ink shadow-glow-sm">
                 {count > 99 ? "99+" : count}
               </span>
             )}
@@ -109,7 +109,7 @@ export function Header({ storeName, user }: { storeName: string; user: { name: s
               <Link href="/login" className="h-10 rounded-xl px-3 text-sm font-medium leading-10 text-muted hover:text-fg">
                 Login
               </Link>
-              <Link href="/register" className="h-10 rounded-xl bg-gradient-to-r from-neon to-violet px-4 text-sm font-semibold leading-10 text-white shadow-glow-sm">
+              <Link href="/register" className="h-10 rounded-xl bg-gradient-to-r from-neon to-[#cfcfcf] px-4 text-sm font-semibold leading-10 text-ink shadow-glow-sm">
                 Register
               </Link>
             </div>
@@ -171,7 +171,7 @@ export function Header({ storeName, user }: { storeName: string; user: { name: s
                 <Link href="/login" className="rounded-xl border border-line py-3 text-center font-semibold">
                   Login
                 </Link>
-                <Link href="/register" className="rounded-xl bg-gradient-to-r from-neon to-violet py-3 text-center font-semibold text-white">
+                <Link href="/register" className="rounded-xl bg-gradient-to-r from-neon to-[#cfcfcf] py-3 text-center font-semibold text-ink">
                   Register
                 </Link>
               </div>

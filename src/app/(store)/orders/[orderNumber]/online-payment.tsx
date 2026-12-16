@@ -13,7 +13,7 @@ export function OnlinePayButton({ orderNumber, label }: { orderNumber: string; l
       <button
         type="submit"
         disabled={pending}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-neon to-violet px-5 py-3.5 text-base font-semibold text-white shadow-[0_0_24px_-6px_rgb(168_85_247/0.7)] transition hover:brightness-110 disabled:opacity-60"
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-neon to-[#cfcfcf] px-5 py-3.5 text-base font-semibold text-ink shadow-[0_0_24px_-8px_rgb(255_255_255/0.45)] transition hover:brightness-110 disabled:opacity-60"
       >
         {pending ? <Loader2 className="size-5 animate-spin" /> : <Zap className="size-5" />}
         {pending ? "Opening secure payment…" : label}

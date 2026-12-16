@@ -120,7 +120,7 @@ export function DeliveryStatus(p: DeliveryStatusProps) {
                 <span
                   className={cn(
                     "grid size-7 shrink-0 place-items-center rounded-full border text-xs font-bold",
-                    done && (phase === "delivered" ? "border-success bg-success text-white" : "border-neon bg-neon text-white"),
+                    done && (phase === "delivered" ? "border-success bg-success text-white" : "border-neon bg-neon text-ink"),
                     active && "border-neon bg-neon/15 text-neon-soft animate-pulse-glow",
                     !done && !active && "border-line bg-coal-2 text-faint",
                   )}

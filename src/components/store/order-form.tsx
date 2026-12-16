@@ -30,7 +30,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   return (
     <section>
       <h2 className="mb-3 flex items-center gap-3 text-base font-semibold sm:mb-4 sm:text-lg">
-        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-neon text-sm font-bold text-white">{n}</span> {title}
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-neon text-sm font-bold text-ink">{n}</span> {title}
       </h2>
       {children}
     </section>

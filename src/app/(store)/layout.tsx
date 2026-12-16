@@ -13,7 +13,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
   return (
     <div className="flex min-h-dvh flex-col">
       {settings.homepage.announcement && (
-        <div className="bg-gradient-to-r from-violet-deep via-violet to-neon px-4 py-2 text-center text-xs font-semibold text-white sm:text-sm">
+        <div className="bg-neon px-4 py-2 text-center text-xs font-semibold text-ink sm:text-sm">
           {settings.homepage.announcement}
         </div>
       )}

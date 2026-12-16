@@ -198,7 +198,7 @@ export function CheckoutForm({
         {orderInstructions && <p className="rounded-xl border border-warning/25 bg-warning/5 p-3 text-xs text-warning">{orderInstructions}</p>}
 
         <label className="flex items-start gap-3 text-sm text-muted">
-          <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 size-4 accent-[#a855f7]" />
+          <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 size-4 accent-white" />
           <span>
             I confirm my game details are correct and I agree to the <Link href="/terms" target="_blank" className="text-neon-soft underline">Terms</Link> and <Link href="/refund-policy" target="_blank" className="text-neon-soft underline">Refund Policy</Link>.
           </span>

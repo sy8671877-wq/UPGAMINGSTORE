@@ -15,7 +15,7 @@ export function ProductArt({
   size?: "sm" | "md" | "lg" | "responsive";
 }) {
   const url = mediaUrl(imageKey);
-  const color = accent && /^#[0-9a-f]{6}$/i.test(accent) ? accent : "#a855f7";
+  const color = accent && /^#[0-9a-f]{6}$/i.test(accent) ? accent : "#ffffff";
   if (url) {
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={url} alt={name} className={cn("h-full w-full object-cover", className)} loading="lazy" />;
@@ -31,7 +31,7 @@ export function ProductArt({
       role="img"
       aria-label={name}
       className={cn("relative grid h-full w-full place-items-center overflow-hidden", className)}
-      style={{ background: `radial-gradient(120% 90% at 20% 10%, ${color}55, transparent 55%), radial-gradient(90% 80% at 90% 100%, #7c3aed66, transparent 60%), #0f0d15` }}
+      style={{ background: `radial-gradient(120% 90% at 20% 10%, ${color}55, transparent 55%), radial-gradient(90% 80% at 90% 100%, #ffffff14, transparent 60%), #0b0b0b` }}
     >
       <div className="grid-bg absolute inset-0 opacity-60" />
       <div
@@ -40,7 +40,7 @@ export function ProductArt({
       />
       <span
         className={cn(
-          "relative font-display font-bold tracking-tight text-white drop-shadow-[0_0_18px_rgba(168,85,247,0.6)]",
+          "relative font-display font-bold tracking-tight text-white drop-shadow-[0_0_18px_rgba(255,255,255,0.35)]",
           size === "sm" ? "text-lg" : size === "lg" ? "text-6xl" : size === "responsive" ? "text-2xl sm:text-4xl" : "text-4xl",
         )}
       >

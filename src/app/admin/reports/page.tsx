@@ -37,7 +37,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <F label="From" name="from" type="date" defaultValue={range.fromStr} />
         <F label="To" name="to" type="date" defaultValue={range.toStr} />
         <Sel label="Group by" name="g" defaultValue={g} options={[["day", "Daily"], ["week", "Weekly"], ["month", "Monthly"]]} />
-        <button className="h-11 rounded-xl bg-neon px-5 text-sm font-semibold text-white">Apply</button>
+        <button className="h-11 rounded-xl bg-neon px-5 text-sm font-semibold text-ink">Apply</button>
         <div className="flex gap-1 text-xs">
           {[[1, "Today"], [7, "7 days"], [30, "30 days"], [90, "90 days"], [365, "1 year"]].map(([d, l]) => (
             <Link key={d} href={quick(d as number)} className="rounded-lg border border-line px-2.5 py-1.5 text-muted hover:text-fg">{l}</Link>

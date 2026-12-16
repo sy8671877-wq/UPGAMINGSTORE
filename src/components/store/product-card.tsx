@@ -18,7 +18,7 @@ export function ProductCard({ product, priority }: { product: ProductCardData; p
         <ProductArt name={product.name} imageKey={product.imageKey} accent={product.accentColor} className="transition duration-500 group-hover:scale-105" size="responsive" />
         <div className="absolute inset-x-0 bottom-0 hidden h-1/2 bg-gradient-to-t from-coal to-transparent sm:block" />
         <div className="absolute left-1.5 top-1.5 flex gap-1 sm:left-3 sm:top-3 sm:gap-1.5">
-          {deal && <span className="rounded-full bg-neon px-1.5 py-0.5 text-[9px] font-bold text-white sm:px-2 sm:text-[11px]">DEAL</span>}
+          {deal && <span className="rounded-full bg-neon px-1.5 py-0.5 text-[9px] font-bold text-ink sm:px-2 sm:text-[11px]">DEAL</span>}
           {soldOut && <span className="rounded-full bg-coal-3 px-1.5 py-0.5 text-[9px] font-bold text-muted sm:px-2 sm:text-[11px]">SOLD OUT</span>}
         </div>
       </div>
@@ -28,7 +28,7 @@ export function ProductCard({ product, priority }: { product: ProductCardData; p
         {product.shortDescription && <p className="mt-1 hidden text-sm text-muted sm:line-clamp-2">{product.shortDescription}</p>}
         {/* No price on the tile: customers see the packages and prices on the product page. */}
         {from === undefined && <p className="mt-1 text-center text-xs text-faint sm:text-left sm:text-sm">Coming soon</p>}
-        <span className="ml-auto mt-auto hidden size-9 place-items-center rounded-xl border border-line bg-coal-2 text-muted transition group-hover:border-neon group-hover:bg-neon group-hover:text-white sm:mt-4 sm:grid">
+        <span className="ml-auto mt-auto hidden size-9 place-items-center rounded-xl border border-line bg-coal-2 text-muted transition group-hover:border-neon group-hover:bg-neon group-hover:text-ink sm:mt-4 sm:grid">
           <ArrowUpRight className="size-4" />
         </span>
         {product.deliveryTimeText && (

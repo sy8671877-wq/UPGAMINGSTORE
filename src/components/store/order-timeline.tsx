@@ -19,7 +19,7 @@ export function OrderTimeline({ status }: { status: string }) {
                 <span
                   className={cn(
                     "grid size-8 shrink-0 place-items-center rounded-full border text-xs font-bold transition",
-                    done && "border-neon bg-neon text-white",
+                    done && "border-neon bg-neon text-ink",
                     active && "border-neon bg-neon/15 text-neon-soft shadow-glow-sm",
                     !done && !active && "border-line bg-coal-2 text-faint",
                   )}

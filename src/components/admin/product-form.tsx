@@ -22,7 +22,7 @@ export function ProductForm({ product, categories }: { product?: Product; catego
         <F label="Ordering instructions for customers" name="instructions" type="textarea" rows={2} defaultValue={product?.instructions} className="md:col-span-2" hint="e.g. where to find the Player ID" />
         <F label="Delivery time text" name="deliveryTimeText" defaultValue={product?.deliveryTimeText} placeholder="Usually 10–30 minutes after payment verification" />
         <div className="grid grid-cols-2 gap-3">
-          <F label="Accent colour" name="accentColor" defaultValue={product?.accentColor ?? "#a855f7"} placeholder="#a855f7" hint="Card art colour when no image" />
+          <F label="Accent colour" name="accentColor" defaultValue={product?.accentColor ?? "#ffffff"} placeholder="#ffffff" hint="Card art colour when no image" />
           <F label="Sort order" name="sortOrder" type="number" defaultValue={product?.sortOrder ?? 0} />
         </div>
       </div>

@@ -51,7 +51,7 @@ export function CategoryTabs({ categories, products }: { categories: Cat[]; prod
                 }}
                 className={cn(
                   "flex shrink-0 snap-start items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2.5 text-sm font-semibold transition",
-                  on ? "border-neon bg-neon text-white shadow-glow-sm" : "border-line bg-coal-2 text-muted hover:border-line-strong hover:text-fg",
+                  on ? "border-neon bg-neon text-ink shadow-glow-sm" : "border-line bg-coal-2 text-muted hover:border-line-strong hover:text-fg",
                 )}
               >
                 {t.slug === FEATURED ? <Star className="size-4" /> : <DynamicIcon name={t.icon ?? "gamepad-2"} className="size-4" />}

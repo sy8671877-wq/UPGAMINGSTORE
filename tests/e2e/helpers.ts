@@ -38,15 +38,30 @@ export async function logout(page: Page) {
   await page.context().clearCookies();
 }
 
-/** Adds a Free Fire package to the cart and checks out from /checkout; returns the order number.
+/**
+ * Puts one package straight into the checkout cart and opens /checkout. The store has no "Add to cart"
+ * button any more; the checkout page is still where orders are finished when the product page has no
+ * instant payment method to offer (and for guests in these tests).
+ */
+export async function putInCart(page: Page, slug: string, packageName: RegExp, fields: Record<string, string>) {
+  await page.goto(`/products/${slug}`);
+  const radio = page.getByRole("radio", { name: packageName });
+  const packageId = await radio.getAttribute("data-package-id");
+  const label = (await radio.locator("span").first().innerText()).trim();
+  expect(packageId).toBeTruthy();
+  await page.evaluate(
+    ({ packageId, label, slug, fields }) => {
+      localStorage.setItem("upg_cart_v2", JSON.stringify([{ lineId: crypto.randomUUID(), packageId, quantity: 1, fields, productName: slug, packageName: label, productSlug: slug }]));
+    },
+    { packageId, label, slug, fields },
+  );
+  await page.goto("/checkout");
+}
+
+/** Puts a Free Fire package in the cart and checks out from /checkout; returns the order number.
  * Contact fields are only shown to guests: signed-in customers order with their account details. */
 export async function placeFreeFireOrder(page: Page, customer: { name: string; email: string; phone: string }, opts: { coupon?: string; playerId?: string } = {}) {
-  await page.goto("/products/free-fire-diamonds");
-  await page.getByRole("radio", { name: /115 Diamonds/ }).click();
-  await page.fill("#f-player_id", opts.playerId ?? "987654321");
-  await page.getByRole("button", { name: "Add to cart" }).click();
-  await expect(page.getByRole("button", { name: "Added" })).toBeVisible();
-  await page.goto("/checkout");
+  await putInCart(page, "free-fire-diamonds", /115 Diamonds/, { player_id: opts.playerId ?? "987654321" });
   await expect(page.getByText("Total payable")).toBeVisible();
   if (await page.locator("#customerName").count()) {
     await page.fill("#customerName", customer.name);

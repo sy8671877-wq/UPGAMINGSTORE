@@ -2,12 +2,11 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { LayoutDashboard, LogOut, Menu, Search, ShoppingCart, User, Wallet, X } from "lucide-react";
+import { LayoutDashboard, LogOut, Menu, Search, User, Wallet, X } from "lucide-react";
 import { formatNpr } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { logoutAction } from "@/app/actions/auth";
 import { Logo } from "./logo";
-import { useCartCount } from "./cart-store";
 
 const NAV = [
   { href: "/", label: "Home" },
@@ -19,7 +18,6 @@ const NAV = [
 export function Header({ storeName, user }: { storeName: string; user: { name: string; isStaff: boolean; walletPaisa?: number } | null }) {
   const pathname = usePathname();
   const router = useRouter();
-  const count = useCartCount();
   const [open, setOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -46,7 +44,7 @@ export function Header({ storeName, user }: { storeName: string; user: { name: s
               key={n.href}
               href={n.href}
               className={cn(
-                "rounded-lg px-3 py-2 text-sm font-medium transition",
+                "whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition",
                 isActive(n.href) ? "text-fg bg-coal-2" : "text-muted hover:text-fg",
               )}
             >
@@ -77,14 +75,16 @@ export function Header({ storeName, user }: { storeName: string; user: { name: s
           >
             <Search className="size-5" />
           </button>
-          <Link href="/cart" className="relative grid size-10 place-items-center rounded-xl text-muted hover:bg-coal-2 hover:text-fg" aria-label={`Cart, ${count} items`}>
-            <ShoppingCart className="size-5" />
-            {count > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 grid min-w-5 place-items-center rounded-full bg-neon px-1 text-[11px] font-bold text-ink shadow-glow-sm">
-                {count > 99 ? "99+" : count}
-              </span>
-            )}
-          </Link>
+          {user && (
+            // Phones: the wallet balance sits in the header (the profile is in the bottom bar).
+            <Link
+              href="/account/wallet"
+              className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-neon/30 bg-neon/10 px-2.5 text-sm font-semibold text-fg hover:border-neon/60 sm:hidden"
+              aria-label={`My wallet: ${formatNpr(user.walletPaisa ?? 0)}`}
+            >
+              <Wallet className="size-4 text-neon-soft" /> {formatNpr(user.walletPaisa ?? 0)}
+            </Link>
+          )}
           {user ? (
             <div className="hidden items-center gap-1 sm:flex">
               {user.isStaff && (
@@ -92,7 +92,7 @@ export function Header({ storeName, user }: { storeName: string; user: { name: s
                   <LayoutDashboard className="size-5" />
                 </Link>
               )}
-              <Link href="/account/wallet" className="flex h-10 items-center gap-1.5 rounded-xl border border-neon/30 bg-neon/10 px-3 text-sm font-semibold text-fg hover:border-neon/60" title="My wallet">
+              <Link href="/account/wallet" className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-neon/30 bg-neon/10 px-3 text-sm font-semibold text-fg hover:border-neon/60" title="My wallet" aria-label={`My wallet: ${formatNpr(user.walletPaisa ?? 0)}`}>
                 <Wallet className="size-4 text-neon-soft" /> {formatNpr(user.walletPaisa ?? 0)}
               </Link>
               <Link href="/account" className="flex h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium text-muted hover:bg-coal-2 hover:text-fg">

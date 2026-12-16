@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, login, logout, makePng, openAdminOrder, placeFreeFireOrder, submitPayment, uniqueEmail } from "./helpers";
+import { ADMIN, login, logout, makePng, openAdminOrder, placeFreeFireOrder, putInCart, submitPayment, uniqueEmail } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -128,12 +128,7 @@ test("guest order: rejected payment can be resubmitted, then refunded; reports r
 
 test("duplicate clicks on Place order create exactly one order", async ({ page, browser }) => {
   const email = uniqueEmail("dup");
-  await page.goto("/products/pubg-mobile-uc");
-  await page.getByRole("radio", { name: /^60 UC/ }).click();
-  await page.fill("#f-player_id", "5123456789");
-  await page.getByRole("button", { name: "Add to cart" }).click();
-  await expect(page.getByRole("button", { name: "Added" })).toBeVisible();
-  await page.goto("/checkout");
+  await putInCart(page, "pubg-mobile-uc", /^60 UC/, { player_id: "5123456789" });
   await expect(page.getByText("Total payable")).toBeVisible();
   await page.fill("#customerName", "Double Clicker");
   await page.fill("#customerEmail", email);

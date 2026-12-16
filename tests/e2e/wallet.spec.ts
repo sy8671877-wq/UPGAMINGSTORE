@@ -40,6 +40,9 @@ test("wallet: add money (staff verify) → pay an order from the wallet → refu
   await expect(page.getByRole("heading", { name: "Money added!" })).toBeVisible();
   await page.goto("/account/wallet");
   await expect(page.getByTestId("wallet-balance")).toHaveText("NPR 500");
+  // The header shows the balance next to the profile, and there is no cart any more.
+  await expect(page.getByRole("banner").getByRole("link", { name: "My wallet: NPR 500" })).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("link", { name: /^Cart/ })).toHaveCount(0);
 
   // Buy 115 Diamonds (NPR 140) with the wallet: paid instantly, no screenshot.
   await page.goto("/products/free-fire-diamonds");

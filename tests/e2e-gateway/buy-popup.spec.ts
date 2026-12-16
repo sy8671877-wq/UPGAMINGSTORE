@@ -89,9 +89,8 @@ test("a wrong player ID cannot be bought", async ({ page }) => {
   await buy.click();
   await expect(page.getByText("No player found with this ID. Please check it and try again.")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  // Add to cart is refused too, and so is checkout even if the page is bypassed (server check).
-  await page.getByRole("button", { name: "Add to cart" }).click();
-  await expect(page.getByRole("button", { name: "Added" })).toHaveCount(0);
+  // There is no "Add to cart" button any more; checkout refuses a wrong ID too (next test).
+  await expect(page.getByRole("button", { name: "Add to cart" })).toHaveCount(0);
 
   // Fixing the ID unlocks buying.
   await page.fill("#f-player_id", "987654321");

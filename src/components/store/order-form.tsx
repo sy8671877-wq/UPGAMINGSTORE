@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Check, Info, Loader2, Minus, Plus, RotateCw, ShoppingCart, UserCheck, UserX, Zap } from "lucide-react";
+import { AlertTriangle, Check, Info, Loader2, Minus, Plus, RotateCw, UserCheck, UserX, Zap } from "lucide-react";
 import { checkPlayerNameAction, type NameCheckResult } from "@/app/actions/name-check";
 import { formatNpr } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -62,7 +62,6 @@ export function OrderForm({
   const [quantity, setQuantity] = useState(1);
   const [values, setValues] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [added, setAdded] = useState(false);
   const [nameResult, setNameResult] = useState<NameCheckResult | null>(null);
   const [checking, setChecking] = useState(false);
   const [confirm, setConfirm] = useState<{ fields: Record<string, string> } | null>(null);
@@ -116,7 +115,7 @@ export function OrderForm({
     focusField(key);
   }
 
-  async function submit(goToCheckout: boolean) {
+  async function submit() {
     if (!pkg) {
       setErrors({ _package: "Choose a package." });
       return;
@@ -134,7 +133,7 @@ export function OrderForm({
     }
     setErrors({});
     const clean = Object.fromEntries(res.values.map((v) => [v.key, v.value]));
-    if (goToCheckout && buy) {
+    if (buy) {
       if (!buy.signedIn) {
         router.push(`/login?next=${encodeURIComponent(`/products/${product.slug}`)}`);
         return;
@@ -144,12 +143,9 @@ export function OrderForm({
         return;
       }
     }
+    // No instant payment method to offer in the popup: finish on the checkout page instead.
     cart.add({ packageId: pkg.id, quantity, fields: clean, productName: product.name, packageName: pkg.name, productSlug: product.slug });
-    if (goToCheckout) router.push("/checkout");
-    else {
-      setAdded(true);
-      setTimeout(() => setAdded(false), 2500);
-    }
+    router.push("/checkout");
   }
 
   if (!packages.length) return <p className="surface p-6 text-muted">No packages are available right now. Please check back soon.</p>;
@@ -168,7 +164,7 @@ export function OrderForm({
             : "Buy now";
 
   return (
-    <form className="space-y-7 sm:space-y-8" onSubmit={(e) => { e.preventDefault(); void submit(true); }} noValidate>
+    <form className="space-y-7 sm:space-y-8" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
       {/* Who it is for comes first, then what to buy. */}
       {fields.length > 0 && (
         <Step n={1} title={fields.length === 1 || (nameCheckNeedsZone && fields.length === 2) ? `Enter your ${nameCheckNeedsZone ? "User ID and Zone ID" : fields[0]!.label}` : "Enter your account details"}>
@@ -259,6 +255,7 @@ export function OrderForm({
                 role="radio"
                 aria-checked={active}
                 key={p.id}
+                data-package-id={p.id}
                 disabled={out}
                 onClick={() => { setPackageId(p.id); setQuantity(1); setErrors({}); }}
                 className={cn(
@@ -306,10 +303,6 @@ export function OrderForm({
             <span className="font-display text-xl font-bold">{pkg ? formatNpr(total) : "—"}</span>
           </div>
           <div className="flex shrink-0 gap-2">
-            <Button type="button" variant="secondary" onClick={() => void submit(false)} disabled={!pkg || checking} aria-label={added ? "Added" : "Add to cart"} className="px-3 sm:px-4">
-              {added ? <Check className="size-4" /> : <ShoppingCart className="size-4" />}
-              <span className="hidden sm:inline">{added ? "Added" : "Add to cart"}</span>
-            </Button>
             <Button type="submit" variant={wrongId ? "danger" : "primary"} disabled={!pkg || checking} className="min-w-36" data-testid="buy-now">
               {checking ? <Loader2 className="size-4 animate-spin" /> : wrongId ? <UserX className="size-4" /> : <Zap className="size-4" />} {buyLabel}
             </Button>
@@ -317,7 +310,6 @@ export function OrderForm({
         </div>
         {buy && !buy.signedIn && <p className="mt-2 hidden text-right text-xs text-faint sm:block">Sign in with Google or email. Your contact details come from your account.</p>}
       </section>
-      <p className="sr-only" aria-live="polite">{added ? "Added to cart" : ""}</p>
       {confirm && pkg && buy && (
         <BuyDialog
           onClose={() => setConfirm(null)}

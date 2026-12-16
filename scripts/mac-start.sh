@@ -61,7 +61,7 @@ if [ -n "$PUBLIC_DOMAIN" ]; then
   if pgrep -f "$NAMED_CMD" >/dev/null 2>&1; then
     say "The tunnel for $PUBLIC_DOMAIN is already running."
   else
-    say "Starting the tunnel for $PUBLIC_DOMAIN…"
+    say "Starting the tunnel for ${PUBLIC_DOMAIN}…"
     if command -v perl >/dev/null; then
       nohup perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' -- "$CLOUDFLARED" $NAMED_CMD >"$LOG" 2>&1 &
     else

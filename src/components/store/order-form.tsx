@@ -4,14 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, Info, Loader2, Minus, Plus, RotateCw, UserCheck, UserX, Zap } from "lucide-react";
 import { checkPlayerNameAction, type NameCheckResult } from "@/app/actions/name-check";
 import { formatNpr } from "@/lib/money";
-import { cn } from "@/lib/utils";
+import { cn, mediaUrl } from "@/lib/utils";
 import { validateFieldValues, type InputFieldDef } from "@/domain/input-fields";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/form";
 import { cart } from "./cart-store";
 import { BuyDialog, type BuyMethodOption } from "./buy-dialog";
 
-type Pkg = { id: string; name: string; description: string | null; pricePaisa: number; compareAtPaisa: number | null; stock: number | null; maxPerOrder: number };
+type Pkg = { id: string; name: string; description: string | null; pricePaisa: number; compareAtPaisa: number | null; stock: number | null; maxPerOrder: number; imageKey?: string | null };
 type FieldDef = InputFieldDef & { id: string; placeholder: string | null; helpText: string | null };
 
 /** Same keys the server reads (fulfillment/auto-delivery.ts extractPlayer). */
@@ -265,14 +265,22 @@ export function OrderForm({
                 )}
               >
                 {active && <Check className="absolute right-2.5 top-2.5 size-4 text-neon-soft" />}
-                <span className="block pr-5 text-sm font-semibold leading-snug">{p.name}</span>
-                <span className="mt-2 block font-display text-base font-bold">{formatNpr(p.pricePaisa)}</span>
-                {p.compareAtPaisa && p.compareAtPaisa > p.pricePaisa && <span className="text-xs text-faint line-through">{formatNpr(p.compareAtPaisa)}</span>}
-                {out ? (
-                  <span className="mt-1 block text-[11px] font-semibold text-danger">Out of stock</span>
-                ) : p.stock !== null && p.stock <= 5 ? (
-                  <span className="mt-1 block text-[11px] font-semibold text-warning">Only {p.stock} left</span>
-                ) : null}
+                <span className={cn(p.imageKey && "flex items-center gap-2")}>
+                  {p.imageKey && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={mediaUrl(p.imageKey)!} alt="" width={40} height={40} loading="lazy" className="size-10 shrink-0 rounded-lg object-cover" />
+                  )}
+                  <span className="block min-w-0">
+                    <span className="block pr-5 text-sm font-semibold leading-snug">{p.name}</span>
+                    <span className="mt-2 block font-display text-base font-bold">{formatNpr(p.pricePaisa)}</span>
+                    {p.compareAtPaisa && p.compareAtPaisa > p.pricePaisa && <span className="text-xs text-faint line-through">{formatNpr(p.compareAtPaisa)}</span>}
+                    {out ? (
+                      <span className="mt-1 block text-[11px] font-semibold text-danger">Out of stock</span>
+                    ) : p.stock !== null && p.stock <= 5 ? (
+                      <span className="mt-1 block text-[11px] font-semibold text-warning">Only {p.stock} left</span>
+                    ) : null}
+                  </span>
+                </span>
               </button>
             );
           })}

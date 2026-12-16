@@ -3,6 +3,8 @@ import sharp from "sharp";
 import path from "node:path";
 import os from "node:os";
 import { mkdirSync } from "node:fs";
+import "dotenv/config";
+import { Client } from "pg";
 
 export const ADMIN = {
   email: process.env.E2E_ADMIN_EMAIL ?? "admin@upgaming.test",
@@ -26,7 +28,22 @@ export function uniqueEmail(prefix: string) {
   return `${prefix}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}@example.com`;
 }
 
+/**
+ * The suite signs the same admin in many times; the login limiter (8 per 15 minutes per IP + email) would block
+ * later tests. Reset that account's login counter first (test database only, like global-setup).
+ */
+async function resetLoginLimit(email: string) {
+  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query(`DELETE FROM "RateLimit" WHERE key LIKE $1`, [`login:%:${email.toLowerCase()}:%`]);
+  } finally {
+    await client.end();
+  }
+}
+
 export async function login(page: Page, email: string, password: string) {
+  await resetLoginLimit(email);
   await page.goto("/login");
   await page.fill("#email", email);
   await page.fill("#password", password);

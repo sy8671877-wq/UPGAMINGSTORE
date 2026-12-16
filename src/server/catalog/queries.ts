@@ -13,6 +13,7 @@ export const publicPackageSelect = {
   stock: true,
   maxPerOrder: true,
   sortOrder: true,
+  imageKey: true,
 } satisfies Prisma.ProductPackageSelect;
 
 export const publicProductCardSelect = {

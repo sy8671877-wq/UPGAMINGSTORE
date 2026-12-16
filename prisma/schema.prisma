@@ -171,6 +171,7 @@ model ProductPackage {
   maxPerOrder         Int       @default(10)
   supplierProductCode String? // the supplier's code for this package (automatic delivery)
   supplierProvider    String? // "botuwa" | "karauti": this package's service; null = the product's
+  imageKey            String? // small picture shown on the package tile (public storage key)
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 

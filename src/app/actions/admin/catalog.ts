@@ -170,6 +170,11 @@ export async function savePackageAction(_: FormState, fd: FormData) {
       supplierProductCode,
       supplierProvider,
     };
+    // Small tile picture (optional). Stored before the database write; an old one is removed after.
+    const image = file(fd, "image");
+    const imageKey = image ? (await storeUploadedImage(image, { visibility: "public", folder: "packages", maxWidth: 256 })).key : undefined;
+    const removeImage = bool(fd, "removeImage");
+    const imageData = imageKey ? { imageKey } : removeImage ? { imageKey: null } : {};
     if (id) {
       const before = await db.productPackage.findUniqueOrThrow({ where: { id } });
       await db.$transaction(async (tx) => {
@@ -180,7 +185,7 @@ export async function savePackageAction(_: FormState, fd: FormData) {
           stockUpdate = { stock: initial };
           await tx.inventoryMovement.create({ data: { packageId: id, change: initial, stockAfter: initial, reason: "MANUAL_ADJUSTMENT", note: "Stock tracking enabled", actorId: user.id } });
         }
-        await tx.productPackage.update({ where: { id }, data: { ...data, ...stockUpdate } });
+        await tx.productPackage.update({ where: { id }, data: { ...data, ...stockUpdate, ...imageData } });
         const serviceChanged = before.supplierProvider !== supplierProvider;
         const priceChanged = before.pricePaisa !== pricePaisa || before.costPaisa !== costPaisa || before.resellerPricePaisa !== resellerPricePaisa;
         const np = (v: number | null) => (v === null ? "none" : String(v / 100));
@@ -192,10 +197,11 @@ export async function savePackageAction(_: FormState, fd: FormData) {
           summary: `Updated package ${data.name}${priceChanged ? ` — price ${before.pricePaisa / 100}→${pricePaisa / 100}, cost ${before.costPaisa / 100}→${costPaisa / 100}, reseller ${np(before.resellerPricePaisa)}→${np(resellerPricePaisa)}` : ""}${serviceChanged ? ` — service ${before.supplierProvider ?? "product's"}→${supplierProvider ?? "product's"}` : ""}`,
         }, tx);
       });
+      if ((imageKey || removeImage) && before.imageKey) await storage.delete(before.imageKey);
       return "Package saved.";
     }
     const stock = trackStock ? optInt(fd, "initialStock") ?? 0 : null;
-    const pkg = await db.productPackage.create({ data: { ...data, productId, stock } });
+    const pkg = await db.productPackage.create({ data: { ...data, productId, stock, imageKey: imageKey ?? null } });
     if (stock !== null) await db.inventoryMovement.create({ data: { packageId: pkg.id, change: stock, stockAfter: stock, reason: "RESTOCK", note: "Initial stock", actorId: user.id } });
     await audit({ actorId: user.id, action: "package.create", entityType: "ProductPackage", entityId: pkg.id, summary: `Added package ${pkg.name} at NPR ${pricePaisa / 100}${resellerPricePaisa !== null ? ` (reseller NPR ${resellerPricePaisa / 100})` : ""}` });
     return "Package added.";
@@ -208,6 +214,7 @@ export async function deletePackageAction(_: FormState, fd: FormData) {
     const pkg = await db.productPackage.findUniqueOrThrow({ where: { id }, include: { _count: { select: { orderItems: true } } } });
     if (pkg._count.orderItems > 0) throw new AdminError("This package has orders. Untick “Active” to hide it instead.");
     await db.productPackage.delete({ where: { id } });
+    if (pkg.imageKey) await storage.delete(pkg.imageKey);
     await audit({ actorId: user.id, action: "package.delete", entityType: "ProductPackage", entityId: id, summary: `Deleted package ${pkg.name}` });
     return "Package deleted.";
   });

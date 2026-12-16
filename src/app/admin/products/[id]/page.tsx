@@ -13,7 +13,7 @@ import { NAME_CHECK_OPTIONS } from "@/server/fulfillment/botuwa";
 import { getSupplier, SUPPLIERS } from "@/server/fulfillment/suppliers";
 import { Badge } from "@/components/ui/misc";
 import { formatNpr, paisaToNprString } from "@/lib/money";
-import { formatDateTime } from "@/lib/utils";
+import { formatDateTime, mediaUrl } from "@/lib/utils";
 
 export const metadata = { title: "Edit product" };
 
@@ -98,6 +98,8 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
           {product.packages.map((p) => (
             <details key={p.id} className="rounded-xl border border-line bg-coal-2">
               <summary className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 p-4 text-sm">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {p.imageKey && <img src={mediaUrl(p.imageKey)!} alt="" className="size-8 rounded-md object-cover" />}
                 <span className="min-w-40 font-semibold">{p.name}</span>
                 <span>{formatNpr(p.pricePaisa)}</span>
                 <span className="text-faint">cost {formatNpr(p.costPaisa)}</span>
@@ -215,7 +217,7 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
   );
 }
 
-function PackageFields({ p }: { p?: { name: string; description: string | null; pricePaisa: number; compareAtPaisa: number | null; costPaisa: number; resellerPricePaisa: number | null; stock: number | null; isActive: boolean; sortOrder: number; maxPerOrder: number; supplierProductCode: string | null; supplierProvider: string | null } }) {
+function PackageFields({ p }: { p?: { name: string; description: string | null; pricePaisa: number; compareAtPaisa: number | null; costPaisa: number; resellerPricePaisa: number | null; stock: number | null; isActive: boolean; sortOrder: number; maxPerOrder: number; supplierProductCode: string | null; supplierProvider: string | null; imageKey: string | null } }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       <F label="Package name" name="name" defaultValue={p?.name} required placeholder="e.g. 520 Diamonds" className="sm:col-span-2 xl:col-span-3" />
@@ -234,6 +236,17 @@ function PackageFields({ p }: { p?: { name: string; description: string | null; 
         defaultValue={p?.supplierProvider ?? ""}
         options={[["", "Same as product (Delivery above)"], ...Object.values(SUPPLIERS).map((s): [string, string] => [s.id, `${s.label} only for this package`])]}
       />
+      <div className="flex items-center gap-3 sm:col-span-2 xl:col-span-3">
+        {p?.imageKey && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={mediaUrl(p.imageKey)!} alt="" className="size-12 shrink-0 rounded-lg border border-line object-cover" />
+        )}
+        <label className="block min-w-0 flex-1 space-y-1.5">
+          <span className="text-xs font-medium text-muted">Small picture on the package (optional, square, e.g. diamonds or membership card)</span>
+          <input type="file" name="image" accept="image/png,image/jpeg,image/webp" className="block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-coal-3 file:px-3 file:py-2 file:text-fg" />
+        </label>
+        {p?.imageKey && <Check name="removeImage" label="Remove picture" />}
+      </div>
       <div className="flex flex-wrap items-center gap-6 sm:col-span-2 xl:col-span-3">
         <Check name="isActive" label="Active (visible)" defaultChecked={p ? p.isActive : true} />
         <Check name="trackStock" label="Track stock" defaultChecked={p ? p.stock !== null : false} />

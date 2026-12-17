@@ -6,25 +6,12 @@ import type { RecentDelivery } from "@/server/orders/recent-deliveries";
 
 const REFRESH_MS = 60_000;
 
-/** "just now", "5 min ago", "3 h ago", "2 days ago" */
-function ago(iso: string, now: number) {
-  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
-  if (s < 60) return "just now";
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m} min ago`;
-  const h = Math.round(m / 60);
-  if (h < 24) return `${h} h ago`;
-  const d = Math.round(h / 24);
-  return `${d} day${d === 1 ? "" : "s"} ago`;
-}
-
 /**
  * A strip under the header that keeps sliding from right to left with the latest real
  * deliveries. It refreshes itself every minute and hides when there is nothing to show.
  */
 export function RecentDeliveries({ initial }: { initial: RecentDelivery[] }) {
   const [items, setItems] = useState(initial);
-  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     let alive = true;
@@ -35,7 +22,6 @@ export function RecentDeliveries({ initial }: { initial: RecentDelivery[] }) {
       } catch {
         // Offline for a moment: keep showing the last list.
       }
-      if (alive) setNow(Date.now());
     };
     const timer = setInterval(refresh, REFRESH_MS);
     return () => {
@@ -58,7 +44,7 @@ export function RecentDeliveries({ initial }: { initial: RecentDelivery[] }) {
           <Link href={`/products/${d.productSlug}`} tabIndex={copy > 0 ? -1 : undefined} className="font-semibold text-fg hover:underline">
             {d.what}
           </Link>
-          <span className="text-faint">· {d.product} · {ago(d.at, now)}</span>
+          <span className="text-faint">· {d.product}</span>
         </li>
       ))}
     </ul>

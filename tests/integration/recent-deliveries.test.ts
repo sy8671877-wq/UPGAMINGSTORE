@@ -75,6 +75,6 @@ describe("recent deliveries", () => {
     expect(text).not.toContain(TAG);
     expect(text).not.toContain("1234567890");
     expect(text).not.toContain("9800000000");
-    expect(Object.keys(mine!).sort()).toEqual(["at", "id", "product", "productSlug", "what", "who"]);
+    expect(Object.keys(mine!).sort()).toEqual(["id", "product", "productSlug", "what", "who"]);
   });
 });

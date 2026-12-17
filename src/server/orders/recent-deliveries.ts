@@ -12,8 +12,6 @@ export type RecentDelivery = {
   what: string;
   product: string;
   productSlug: string;
-  /** ISO time the order was completed. */
-  at: string;
 };
 
 const WINDOW_DAYS = 14;
@@ -71,7 +69,6 @@ export async function getRecentDeliveries(now = Date.now()): Promise<RecentDeliv
         what: `${item.quantity > 1 ? `${item.quantity}× ` : ""}${item.packageName}`,
         product: item.productName,
         productSlug: item.product.slug,
-        at: o.completedAt.toISOString(),
       },
     ];
   });

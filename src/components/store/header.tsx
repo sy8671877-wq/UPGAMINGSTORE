@@ -35,7 +35,7 @@ export function Header({ storeName, user }: { storeName: string; user: { name: s
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line/80 bg-ink/80 backdrop-blur-xl">
+    <header className="relative border-b border-line/80">
       <div className="container-x flex h-16 items-center gap-3 lg:h-18">
         <Logo name={storeName} />
         <nav className="ml-8 hidden items-center gap-1 lg:flex" aria-label="Main">

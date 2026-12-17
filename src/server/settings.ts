@@ -44,6 +44,8 @@ export const settingSchemas = {
     whyItems: z.array(z.object({ title: z.string().max(60), text: z.string().max(200), icon: z.string().max(30) })).max(6),
     trustStats: z.array(z.object({ value: z.string().max(20), label: z.string().max(40) })).max(4),
     announcement: z.string().max(200),
+    /** The "Recently delivered" strip under the header, on every store page. */
+    recentDeliveries: z.boolean(),
   }),
   policies: z.object({
     privacy: z.string().max(20000),
@@ -87,6 +89,7 @@ export const DEFAULT_SETTINGS: Settings = {
     ],
     trustStats: [],
     announcement: "",
+    recentDeliveries: true,
   },
   policies: { privacy: "", terms: "", refund: "" },
 };

@@ -150,7 +150,7 @@ export function CheckoutForm({
         </section>
       </div>
 
-      <aside className="surface h-fit space-y-5 p-5 sm:p-6 lg:sticky lg:top-24">
+      <aside className="surface h-fit space-y-5 p-5 sm:p-6 lg:sticky lg:top-28">
         <h2 className="text-lg font-semibold">Order summary</h2>
         {quoteError && <p className="text-sm text-danger">{quoteError}</p>}
         <ul className="space-y-3 text-sm">

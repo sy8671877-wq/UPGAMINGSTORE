@@ -11,9 +11,12 @@ import type { Organization, WebSite } from "schema-dts";
 import { JsonLd } from "@/components/json-ld";
 import { getSiteInfo } from "@/server/site-info";
 import { organizationLd, websiteLd } from "@/server/structured-data";
+import { getRecentDeliveries } from "@/server/orders/recent-deliveries";
+import { RecentDeliveries } from "@/components/store/recent-deliveries";
 
 export default async function StoreLayout({ children }: { children: React.ReactNode }) {
   const [user, settings, categories, wording, info] = await Promise.all([getCurrentUser(), getSettings(), listCategories(), getPaymentWording(), getSiteInfo()]);
+  const recent = settings.homepage.recentDeliveries ? await getRecentDeliveries() : [];
   const walletPaisa = user ? ((await db.user.findUnique({ where: { id: user.id }, select: { walletBalancePaisa: true } }))?.walletBalancePaisa ?? 0) : 0;
   return (
     <div className="flex min-h-dvh flex-col">
@@ -24,7 +27,11 @@ export default async function StoreLayout({ children }: { children: React.ReactN
           {settings.homepage.announcement}
         </div>
       )}
-      <Header storeName={settings.store.storeName} user={user ? { name: user.name, isStaff: isStaff(user), walletPaisa } : null} />
+      {/* Header and the "Recently delivered" strip stay on screen together while the page scrolls. */}
+      <div className="sticky top-0 z-40 bg-ink/80 backdrop-blur-xl">
+        <Header storeName={settings.store.storeName} user={user ? { name: user.name, isStaff: isStaff(user), walletPaisa } : null} />
+        {settings.homepage.recentDeliveries && <RecentDeliveries initial={recent} />}
+      </div>
       <main className="flex-1">{children}</main>
       <Footer info={info} categories={categories.map((c) => ({ name: c.name, slug: c.slug }))} paymentNote={wording.footer} />
       <MobileTabBar signedIn={!!user} />

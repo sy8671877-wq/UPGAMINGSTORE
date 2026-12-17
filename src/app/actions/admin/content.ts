@@ -81,6 +81,7 @@ export async function saveHomepageSettingsAction(_: FormState, fd: FormData) {
       whyItems,
       trustStats: [],
       announcement: str(fd, "announcement"),
+      recentDeliveries: bool(fd, "recentDeliveries"),
     });
     await audit({ actorId: user.id, action: "content.homepage", entityType: "Settings", summary: "Updated homepage settings" });
     return "Homepage saved.";

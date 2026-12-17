@@ -122,7 +122,7 @@ export default async function ProductPage({ params }: { params: Params }) {
       </nav>
       <div className="grid gap-8 lg:grid-cols-[380px_1fr] lg:gap-12">
         {/* Phones get a compact header below; the big art and details sit beside the form on wide screens. */}
-        <aside className="hidden space-y-5 lg:sticky lg:top-24 lg:block lg:self-start">
+        <aside className="hidden space-y-5 lg:sticky lg:top-28 lg:block lg:self-start">
           <div className="overflow-hidden rounded-[var(--radius-card)] border border-line shadow-glow">
             <div className="aspect-square">
               <ProductArt name={product.name} imageKey={product.imageKey} accent={product.accentColor} size="lg" priority />

@@ -39,6 +39,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
         <Panel title="Homepage">
           <ActionForm action={saveHomepageSettingsAction}>
             <F label="Announcement bar (leave empty to hide)" name="announcement" defaultValue={settings.homepage.announcement} placeholder="Dashain offer: 10% off with code DASHAIN10" />
+            <Check label={'Show the "Recently delivered" strip under the header (real completed orders, first letter of the name only)'} name="recentDeliveries" defaultChecked={settings.homepage.recentDeliveries} />
             <F label="Search box placeholder" name="searchPlaceholder" defaultValue={settings.homepage.searchPlaceholder} />
             <F label="'How it works' section title" name="whyTitle" defaultValue={settings.homepage.whyTitle} />
             <p className="pt-2 text-sm font-semibold">Why choose us — 3 highlights</p>

@@ -67,7 +67,7 @@ export function CartView() {
         })}
       </ul>
 
-      <aside className="surface h-fit space-y-4 p-6 lg:sticky lg:top-24">
+      <aside className="surface h-fit space-y-4 p-6 lg:sticky lg:top-28">
         <h2 className="text-lg font-semibold">Summary</h2>
         {error && <p className="text-sm text-danger">{error}</p>}
         <div className="flex justify-between text-sm"><span className="text-muted">Subtotal</span><span className="font-semibold">{quote ? formatNpr(quote.subtotalPaisa) : "…"}</span></div>

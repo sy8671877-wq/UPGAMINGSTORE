@@ -163,3 +163,17 @@
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }
 }
+
+/* "Recently delivered" strip: slides right to left forever, pauses while a finger or pointer is on it. */
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.marquee-track { animation: marquee 40s linear infinite; }
+.marquee:hover .marquee-track,
+.marquee:focus-within .marquee-track { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  /* No movement: the list stays still and can be scrolled sideways instead. */
+  .marquee { overflow-x: auto; scrollbar-width: none; }
+  .marquee-track { animation: none !important; }
+}

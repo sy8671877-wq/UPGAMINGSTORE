@@ -111,7 +111,8 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
                     <Badge tone="warning">{getSupplier(p.supplierProvider)?.label ?? p.supplierProvider} chosen, but Delivery above is Manual — not sent automatically</Badge>
                   ))}
                 <span className="text-faint">margin {formatNpr(p.pricePaisa - p.costPaisa)}</span>
-                <span>{p.stock === null ? <span className="text-faint">∞ stock</span> : <Badge tone={p.stock <= 3 ? "warning" : "neutral"}>{p.stock} in stock</Badge>}</span>
+                {/* Untracked stock (unlimited top-ups) shows nothing; a counted stock shows how many are left. */}
+                {p.stock !== null && <Badge tone={p.stock <= 3 ? "warning" : "neutral"}>{p.stock} in stock</Badge>}
                 {!p.isActive && <Badge>hidden</Badge>}
               </summary>
               <div className="grid gap-6 border-t border-line p-4 lg:grid-cols-[1.4fr_1fr]">

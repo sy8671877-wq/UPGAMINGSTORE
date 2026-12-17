@@ -71,7 +71,7 @@ export function Footer({ info, categories, paymentNote }: { info: SiteInfo; cate
       <div className="border-t border-line">
         <div className="container-x flex flex-col gap-3 py-6 text-xs text-faint md:flex-row md:items-center md:justify-between">
           <p>
-            © {new Date().getFullYear()} {info.legalName}. All rights reserved.
+            © {new Date().getFullYear()} {info.legalName.replace(/\.$/, "")}. All rights reserved.
             {info.registrationNumber && <> · Reg. No. {info.registrationNumber}</>}
             {info.panNumber && <> · PAN {info.panNumber}</>}
           </p>

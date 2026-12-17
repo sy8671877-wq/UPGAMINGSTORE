@@ -12,6 +12,8 @@ export const settingSchemas = {
     currency: z.literal("NPR"),
     registrationNumber: z.string().max(80),
     panNumber: z.string().max(40),
+    /** Year the company was registered, e.g. "2025". Empty = not shown. */
+    registeredYear: z.string().regex(/^(|(19|20)\d{2})$/),
     address: z.string().max(200),
     aboutText: z.string().max(4000),
   }),
@@ -27,6 +29,8 @@ export const settingSchemas = {
     tiktok: z.string().max(200),
     youtube: z.string().max(200),
     discord: z.string().max(200),
+    /** Google Business Profile link (maps.app.goo.gl, g.page, google.com/maps…). */
+    googleBusiness: z.string().max(300),
   }),
   checkout: z.object({
     orderInstructions: z.string().max(2000),
@@ -59,12 +63,13 @@ export const DEFAULT_SETTINGS: Settings = {
     currency: "NPR",
     registrationNumber: "",
     panNumber: "",
+    registeredYear: "",
     address: "Kathmandu, Nepal",
     aboutText:
       "UP Gaming Store is a Nepal-based digital store for game top-ups, gift cards and gaming subscriptions. Online payments are confirmed automatically, payment screenshots are checked by our team, and nothing is delivered before a payment is confirmed. You can follow every order until it is delivered.",
   },
   contact: { supportEmail: "", supportPhone: "", whatsapp: "", supportHours: "24/7 (every day, 24 hours)" },
-  social: { facebook: "", instagram: "", tiktok: "", youtube: "", discord: "" },
+  social: { facebook: "", instagram: "", tiktok: "", youtube: "", discord: "", googleBusiness: "" },
   checkout: {
     orderInstructions: "Double-check your Player ID and Server/Zone ID. Top-ups sent to a wrong ID cannot be reversed.",
     paymentInstructions:

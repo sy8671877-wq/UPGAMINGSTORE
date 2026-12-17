@@ -23,6 +23,14 @@ function httpsOrEmpty(fd: FormData, k: string) {
   return v;
 }
 
+/** A four-digit year between 1900 and next year, or empty. */
+function year(fd: FormData, k: string) {
+  const v = str(fd, k);
+  if (!v) return "";
+  if (!/^(19|20)\d{2}$/.test(v) || Number(v) > new Date().getFullYear() + 1) throw new AdminError("Year registered must be a year like 2025.");
+  return v;
+}
+
 // ── Settings groups ──────────────────────────────────────────────
 
 export async function saveStoreSettingsAction(_: FormState, fd: FormData) {
@@ -35,13 +43,14 @@ export async function saveStoreSettingsAction(_: FormState, fd: FormData) {
       tagline: str(fd, "tagline"),
       registrationNumber: str(fd, "registrationNumber"),
       panNumber: str(fd, "panNumber"),
+      registeredYear: year(fd, "registeredYear"),
       address: str(fd, "address"),
       aboutText: str(fd, "aboutText"),
     });
     await saveSetting("contact", { supportEmail: str(fd, "supportEmail"), supportPhone: str(fd, "supportPhone"), whatsapp: str(fd, "whatsapp"), supportHours: s.contact.supportHours });
     await saveSetting("social", {
       facebook: httpsOrEmpty(fd, "facebook"), instagram: httpsOrEmpty(fd, "instagram"), tiktok: httpsOrEmpty(fd, "tiktok"),
-      youtube: httpsOrEmpty(fd, "youtube"), discord: httpsOrEmpty(fd, "discord"),
+      youtube: httpsOrEmpty(fd, "youtube"), discord: httpsOrEmpty(fd, "discord"), googleBusiness: httpsOrEmpty(fd, "googleBusiness"),
     });
     await audit({ actorId: user.id, action: "settings.store", entityType: "Settings", summary: "Updated store, contact and social settings" });
     return "Store settings saved.";

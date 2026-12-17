@@ -14,7 +14,7 @@ beforeAll(async () => {
   saved = await db.websiteSetting.findMany({ where: { key: { in: ["store", "contact", "social"] } }, select: { key: true, value: true } });
   const set = (key: string, value: object) => db.websiteSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
   await set("contact", { supportEmail: "help@example.com", supportPhone: "980-0000000", whatsapp: "+977 98 1111 1111", supportHours: "" });
-  await set("social", { facebook: "https://facebook.com/example", instagram: "http://not-https.example", tiktok: "", youtube: "https://youtube.com/@example", discord: "" });
+  await set("social", { facebook: "https://facebook.com/example", instagram: "http://not-https.example", tiktok: "", youtube: "https://youtube.com/@example", discord: "", googleBusiness: "https://maps.app.goo.gl/example" });
   await set("store", {
     storeName: "UP Gaming Store", companyName: "U.P. Gaming Store Pvt. Ltd.", tagline: "Trusted game top-ups for Nepal", currency: "NPR",
     registrationNumber: "", panNumber: "", address: "New Road, Kathmandu, Nepal", aboutText: "",
@@ -54,7 +54,7 @@ describe("site info and structured data", () => {
     expect(org.contactPoint).toMatchObject({ contactType: "customer support", telephone: "+977 9811111111", url: "https://wa.me/9779811111111", availableLanguage: ["en", "ne"] });
     expect(String(org.logo)).toMatch(/^https?:\/\/.+\/logo-512\.png$/);
     // Only https profile links are published.
-    expect(org.sameAs).toEqual(["https://facebook.com/example", "https://youtube.com/@example"]);
+    expect(org.sameAs).toEqual(["https://facebook.com/example", "https://maps.app.goo.gl/example", "https://youtube.com/@example"]);
     expect(store.openingHours).toBe("Mo-Su 00:00-23:59");
     expect(store.openingHoursSpecification).toMatchObject({ opens: "00:00", closes: "23:59" });
     expect(store.parentOrganization).toEqual({ "@id": org["@id"] });

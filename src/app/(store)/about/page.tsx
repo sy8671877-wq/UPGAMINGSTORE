@@ -7,14 +7,20 @@ import { getPaymentWording } from "@/server/payments/wording";
 import { getSettings } from "@/server/settings";
 import { getSiteInfo } from "@/server/site-info";
 import { listCategories, listProducts } from "@/server/catalog/queries";
+import { SocialIcon } from "@/components/store/social-icon";
 
 export async function generateMetadata() {
   const [info, w] = await Promise.all([getSiteInfo(), getPaymentWording()]);
   return pageMeta({
-    title: "About Us",
+    title: "About Us – Game Top-ups & Gift Cards in Kathmandu, Nepal",
     path: "/about",
-    description: [`{store} is run by ${info.legalName} in Kathmandu, Nepal, selling game top-ups and gift cards in NPR.`, w.payWith, w.confirmation],
+    description: [`Who runs {store} (${siteHost(info.url)}): ${info.legalName}, a game top-up and gift card store in Kathmandu, Nepal.`, w.payWith, "Company details, contact and social links."],
   });
+}
+
+/** "uptopups.com" from "https://uptopups.com" */
+function siteHost(url: string) {
+  return new URL(url).host.replace(/^www\./, "");
 }
 
 /** "A, B and C" */
@@ -30,14 +36,16 @@ export default async function AboutPage() {
   const byCategory = categories
     .map((c) => ({ ...c, items: products.filter((p) => p.category.slug === c.slug) }))
     .filter((c) => c.items.length > 0);
-  const reach = [info.phone && `phone (${info.phone.display})`, info.whatsapp && `WhatsApp (${info.whatsapp.display})`, info.email && `email (${info.email})`].filter(Boolean) as string[];
+  const host = siteHost(info.url);
+  const hasDirect = !!(info.phone || info.whatsapp || info.email);
 
   return (
     <ContentPage eyebrow="About us" title={`About ${info.name}`} intro={info.tagline}>
       <div className="prose-store">
         <h2>Who we are</h2>
         <p>
-          {info.name} is the online store of {info.legalName}, a company based in {info.address.locality}, {info.address.countryName}. We sell game
+          {info.name} ({host}) is the online store of {info.legalName}, a game top-up and gift card store based in {info.address.locality},{" "}
+          {info.address.countryName}. We sell game
           top-ups, gift cards and gaming subscriptions to players all over Nepal, and every price on this website is shown in Nepali rupees (NPR). There is
           no foreign card to arrange and no currency conversion: the price you see on a package is the price you pay.
         </p>
@@ -81,19 +89,65 @@ export default async function AboutPage() {
 
         <h2>Support</h2>
         <p>
-          Our support team works from {info.address.locality} and answers in English and Nepali. Support hours: {info.hours.text}.
-          {reach.length > 0 && <> You can reach us by {listText(reach)}</>}
-          {reach.length > 0 ? ", or " : " "}through the <Link href="/contact">contact form</Link>. Questions that come up often are answered in our{" "}
+          Our support team works from {info.address.locality} and answers in English and Nepali. Support hours: {info.hours.text}.{" "}
+          {hasDirect ? "Our contact details are listed below, or you can write to us" : "You can write to us"} through the{" "}
+          <Link href="/contact">contact form</Link>. Questions that come up often are answered in our{" "}
           <Link href="/faq">FAQ</Link>.
         </p>
       </div>
 
-      <div className="surface mt-10 p-6 text-sm text-muted">
-        <p className="font-semibold text-fg">{info.legalName}</p>
-        <p>{info.address.text}</p>
-        {info.registrationNumber && <p>Company Reg. No. {info.registrationNumber}</p>}
-        {info.panNumber && <p>PAN {info.panNumber}</p>}
-      </div>
+      <section className="surface mt-10 p-6 text-sm text-muted" aria-labelledby="company">
+        <h2 id="company" className="text-base font-semibold text-fg">Company registration</h2>
+        <dl className="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-[auto_1fr]">
+          <dt className="text-faint">Company</dt>
+          <dd className="text-fg">{info.legalName}</dd>
+          {info.panNumber && (
+            <>
+              <dt className="text-faint">PAN</dt>
+              <dd className="text-fg">{info.panNumber}</dd>
+            </>
+          )}
+          {info.registrationNumber && (
+            <>
+              <dt className="text-faint">Registration no.</dt>
+              <dd className="text-fg">{info.registrationNumber}</dd>
+            </>
+          )}
+          {info.registeredYear && (
+            <>
+              <dt className="text-faint">Registered</dt>
+              <dd className="text-fg">{info.registeredYear}</dd>
+            </>
+          )}
+          <dt className="text-faint">Address</dt>
+          <dd className="text-fg">{info.address.text}</dd>
+        </dl>
+      </section>
+
+      {(hasDirect || info.socials.length > 0) && (
+        <section className="surface mt-4 p-6 text-sm text-muted" aria-labelledby="contact">
+          <h2 id="contact" className="text-base font-semibold text-fg">Contact</h2>
+          {hasDirect && (
+            <ul className="mt-3 space-y-1.5">
+              {info.phone && <li>Phone: <a href={`tel:${info.phone.tel}`} className="text-fg hover:underline">{info.phone.display}</a></li>}
+              {info.whatsapp && info.whatsappUrl && <li>WhatsApp: <a href={info.whatsappUrl} target="_blank" rel="noopener noreferrer" className="text-fg hover:underline">{info.whatsapp.display}</a></li>}
+              {info.email && <li>Email: <a href={`mailto:${info.email}`} className="text-fg hover:underline">{info.email}</a></li>}
+            </ul>
+          )}
+          {info.socials.length > 0 && (
+            <ul className="mt-4 flex flex-wrap gap-2" aria-label={`${info.name} on social media`}>
+              {info.socials.map((x) => (
+                <li key={x.icon}>
+                  <a href={x.url} target="_blank" rel="noopener noreferrer me" className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-fg transition hover:border-neon/60">
+                    <SocialIcon name={x.icon} className="size-4" /> {x.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
       <ButtonLink href="/games" className="mt-8">Start shopping</ButtonLink>
     </ContentPage>
   );

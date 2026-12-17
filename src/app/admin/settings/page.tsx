@@ -29,6 +29,7 @@ export default async function SettingsPage() {
             <F label="Tagline" name="tagline" defaultValue={s.store.tagline} className="md:col-span-2" />
             <F label="Company registration no." name="registrationNumber" defaultValue={s.store.registrationNumber} />
             <F label="PAN / VAT no." name="panNumber" defaultValue={s.store.panNumber} />
+            <F label="Year registered" name="registeredYear" defaultValue={s.store.registeredYear} placeholder="2025" hint="Shown on the About page. Leave empty to hide." />
             <F label="Address" name="address" defaultValue={s.store.address} className="md:col-span-2" />
             <F label="About us text" name="aboutText" type="textarea" rows={4} defaultValue={s.store.aboutText} className="md:col-span-2" />
             <F label="Currency" name="currency" defaultValue="NPR (Nepalese Rupee)" hint="All prices are stored and charged in NPR." />
@@ -41,6 +42,7 @@ export default async function SettingsPage() {
             <F label="TikTok URL" name="tiktok" defaultValue={s.social.tiktok} />
             <F label="YouTube URL" name="youtube" defaultValue={s.social.youtube} />
             <F label="Discord URL" name="discord" defaultValue={s.social.discord} />
+            <F label="Google Business Profile URL" name="googleBusiness" defaultValue={s.social.googleBusiness} placeholder="https://maps.app.goo.gl/…" hint="The share link of your Google Business Profile." />
           </div>
         </ActionForm>
       </Panel>

@@ -58,11 +58,15 @@ export function formatPhone(raw: string): Phone | null {
 
 const SOCIAL_LABELS: [Exclude<SocialIconName, "whatsapp">, string][] = [
   ["facebook", "Facebook"],
+  ["google", "Google"],
   ["instagram", "Instagram"],
   ["tiktok", "TikTok"],
   ["youtube", "YouTube"],
   ["discord", "Discord"],
 ];
+
+/** Settings key for each profile; the Google Business Profile is stored as googleBusiness. */
+const SOCIAL_KEY = { facebook: "facebook", instagram: "instagram", tiktok: "tiktok", youtube: "youtube", discord: "discord", google: "googleBusiness" } as const;
 
 export type SiteInfo = Awaited<ReturnType<typeof getSiteInfo>>;
 
@@ -82,7 +86,7 @@ export const getSiteInfo = cache(async () => {
     .filter((p) => p && !new RegExp(`^(${SITE_FACTS.locality}|${SITE_FACTS.countryName}|${SITE_FACTS.countryCode})$`, "i").test(p))
     .join(", ");
 
-  const socials = SOCIAL_LABELS.map(([icon, label]) => ({ icon, label, url: s.social[icon].trim() })).filter((x) => /^https:\/\/\S+$/i.test(x.url));
+  const socials = SOCIAL_LABELS.map(([icon, label]) => ({ icon, label, url: s.social[SOCIAL_KEY[icon]].trim() })).filter((x) => /^https:\/\/\S+$/i.test(x.url));
 
   // Only promises what checkout offers right now (see payments/wording.ts).
   const description = [`${name} is a Nepal-based store for game top-ups and gift cards, priced in Nepali rupees (NPR).`, w.payWith].filter(Boolean).join(" ");
@@ -106,5 +110,6 @@ export const getSiteInfo = cache(async () => {
     socials,
     registrationNumber: s.store.registrationNumber.trim() || null,
     panNumber: s.store.panNumber.trim() || null,
+    registeredYear: s.store.registeredYear || null,
   };
 });

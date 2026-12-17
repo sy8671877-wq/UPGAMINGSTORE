@@ -28,15 +28,23 @@ export async function pageMeta({ title, description, path, image, noindex }: Pag
   const { store } = await getSettings();
   const desc = clip(fitDescription(description, store.storeName));
   const fullTitle = `${title} · ${store.storeName}`;
-  const images = image ? [{ url: image }] : undefined;
+  // Every page names its share image itself: Next.js treats a missing `images` as "none", so
+  // pages without their own picture get the site's default card (logo + name), never a random
+  // picture that Facebook happens to find on the page.
+  const images = image ? [{ url: absoluteUrl(image), alt: title }] : [defaultShareImage(store.storeName)];
   return {
     title,
     description: desc,
     alternates: { canonical: path },
     openGraph: { type: "website", siteName: store.storeName, locale: "en_NP", url: path, title: fullTitle, description: desc, images },
-    twitter: { card: image ? "summary_large_image" : "summary", title: fullTitle, description: desc, images: image ? [image] : undefined },
+    twitter: { card: "summary_large_image", title: fullTitle, description: desc, images },
     ...(noindex ? { robots: { index: false, follow: false } } : {}),
   };
+}
+
+/** The site-wide share card in public/og-image.png (made by scripts/make-og-image.mjs). */
+export function defaultShareImage(storeName: string) {
+  return { url: absoluteUrl("/og-image.png"), width: 1200, height: 630, alt: `${storeName} — game top-ups in Nepal`, type: "image/png" };
 }
 
 /** Absolute address on this site (APP_URL + path), for structured data and share tags. */

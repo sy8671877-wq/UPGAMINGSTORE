@@ -114,7 +114,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
         <F label="Title" name="title" defaultValue={p?.title} required />
         <F label="Badge" name="badge" defaultValue={p?.badge} placeholder="Limited" />
         <F label="Description" name="description" type="textarea" rows={2} defaultValue={p?.description} className="sm:col-span-2" />
-        <F label="Coupon code to display" name="couponCode" defaultValue={p?.couponCode} hint="Create the coupon in Coupons first." />
+        <F label="Coupon code to display" name="couponCode" defaultValue={p?.couponCode} hint="Create the coupon in Coupons first. The card hides itself while that coupon is deleted, switched off, expired or used up." />
         <F label="Sort" name="sortOrder" type="number" defaultValue={p?.sortOrder ?? 0} />
         <F label="Button label" name="ctaLabel" defaultValue={p?.ctaLabel} />
         <F label="Button link" name="ctaHref" defaultValue={p?.ctaHref} placeholder="/products/free-fire-diamonds" />

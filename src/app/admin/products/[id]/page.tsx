@@ -56,23 +56,21 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
 
       <Panel title="Delivery">
         {(() => {
-          const auto = product.fulfillmentMode === "AUTOMATIC";
-          const used = [...new Set(product.packages.filter((pk) => pk.isActive).map((pk) => pk.supplierProvider))].map((id) => getSupplier(id)).filter((x) => !!x);
-          const notReady = auto ? used.filter((x) => !x.configured()) : [];
+          const supplier = product.fulfillmentMode === "AUTOMATIC" ? getSupplier(product.fulfillmentProvider) : null;
           const keys = product.inputFields.map((f) => f.key);
           const playerKey = ["player_id", "user_id", "uid"].find((k) => keys.includes(k)) ?? keys[0];
           const zoneKey = ["zone_id", "server_id", "zone"].find((k) => keys.includes(k));
           return (
             <div className="space-y-4">
               <p className="text-sm text-muted">
-                <strong>Automatic</strong>: when an order is paid, each package is topped up through the <strong>API chosen on that package</strong> (Botuwa or Karauti) below, and the order is completed by itself.
-                Every package needs its API and that API&apos;s <strong>product code</strong> in “Supplier product code” (Botuwa e.g. <code>UPFF25</code>, Karauti e.g. <code>UNIFF25</code>) — see <Link className="text-neon-soft" href="/admin/delivery">Auto delivery</Link> for the lists.
+                <strong>Automatic (Botuwa or Karauti)</strong>: when an order is paid, each package is topped up on your own UniPin / Smile One account through that service, and the order is completed by itself.
+                Every package needs that service&apos;s <strong>product code</strong> in “Supplier product code” (Botuwa e.g. <code>UPFF25</code>, Karauti e.g. <code>UNIFF25</code>) — see <Link className="text-neon-soft" href="/admin/delivery">Auto delivery</Link> for the lists.
                 Failed top-ups come back to you with the reason.
               </p>
-              {notReady.map((x) => (
-                <p key={x.id} className="text-sm text-warning">{x.label} is not set up on the server yet ({x.envNames} in .env). Its packages stay with staff until it is.</p>
-              ))}
-              {auto && (
+              {supplier && !supplier.configured() && (
+                <p className="text-sm text-warning">{supplier.label} is not set up on the server yet ({supplier.envNames} in .env). Orders stay with staff until it is.</p>
+              )}
+              {supplier && (
                 <p className="text-xs text-faint">
                   Sends player ID from field <code>{playerKey ?? "—"}</code>{zoneKey ? <> and zone ID from <code>{zoneKey}</code></> : null}.
                 </p>
@@ -83,8 +81,8 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
                   <Sel
                     label="Delivery"
                     name="mode"
-                    defaultValue={auto ? "automatic" : "manual"}
-                    options={[["manual", "Manual (staff deliver)"], ["automatic", "Automatic (API chosen on each package)"]]}
+                    defaultValue={supplier?.id ?? "manual"}
+                    options={[["manual", "Manual (staff deliver)"], ...Object.values(SUPPLIERS).map((s): [string, string] => [s.id, `Automatic via ${s.label}${s.configured() ? "" : " (not set up)"}`])]}
                   />
                   <Sel label="Show player name before payment" name="nameCheck" defaultValue={product.nameCheck ?? ""} options={NAME_CHECK_OPTIONS} />
                 </div>
@@ -112,7 +110,6 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
                   ) : (
                     <Badge tone="warning">{getSupplier(p.supplierProvider)?.label ?? p.supplierProvider} chosen, but Delivery above is Manual — not sent automatically</Badge>
                   ))}
-                {!p.supplierProvider && product.fulfillmentMode === "AUTOMATIC" && p.isActive && <Badge tone="warning">no API chosen</Badge>}
                 <span className="text-faint">margin {formatNpr(p.pricePaisa - p.costPaisa)}</span>
                 {/* Untracked stock (unlimited top-ups) shows nothing; a counted stock shows how many are left. */}
                 {p.stock !== null && <Badge tone={p.stock <= 3 ? "warning" : "neutral"}>{p.stock} in stock</Badge>}
@@ -233,12 +230,12 @@ function PackageFields({ p }: { p?: { name: string; description: string | null; 
       <F label="Sort order" name="sortOrder" type="number" defaultValue={p?.sortOrder ?? 0} />
       {p?.stock === null || !p ? <F label="Initial stock (if tracking)" name="initialStock" type="number" defaultValue={0} min={0} /> : <div />}
       <F label="Description (optional)" name="description" defaultValue={p?.description} className="sm:col-span-2" />
-      <F label="Supplier product code" name="supplierProductCode" defaultValue={p?.supplierProductCode} placeholder="e.g. UPFF25 or UNIFF25" hint="Code from the API chosen next to it — only for automatic delivery" />
+      <F label="Supplier product code" name="supplierProductCode" defaultValue={p?.supplierProductCode} placeholder="e.g. UPFF25 or UNIFF25" hint="Botuwa or Karauti code — only for automatic delivery" />
       <Sel
-        label="API for this package"
+        label="Service for this package"
         name="supplierProvider"
         defaultValue={p?.supplierProvider ?? ""}
-        options={[["", "None"], ...Object.values(SUPPLIERS).map((s): [string, string] => [s.id, `${s.label}${s.configured() ? "" : " (not set up)"}`])]}
+        options={[["", "Same as product (Delivery above)"], ...Object.values(SUPPLIERS).map((s): [string, string] => [s.id, `${s.label} only for this package`])]}
       />
       <div className="flex items-center gap-3 sm:col-span-2 xl:col-span-3">
         {p?.imageKey && (

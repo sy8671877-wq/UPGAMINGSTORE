@@ -94,7 +94,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
             <Panel title="Deliver automatically instead?">
               <p className="mb-3 text-sm text-muted">
                 This order was placed while {order.items.filter(isSwitchableToAutoItem).map((i) => i.productName).filter((n, idx, a) => a.indexOf(n) === idx).join(", ")} was still delivered manually.
-                That product is now set to automatic delivery via <strong>{supplierNames(order.items.filter(isSwitchableToAutoItem).map(itemProvider))}</strong>, so you can send it there instead of topping it up by hand.
+                That product is now set to <strong>Automatic via {supplierNames(order.items.filter(isSwitchableToAutoItem).map(itemProvider))}</strong>, so you can send it there instead of topping it up by hand.
               </p>
               <p className="mb-3 text-xs text-warning">Only do this if nobody has topped it up by hand yet — otherwise the player gets it twice.</p>
               <ActionForm action={switchOrderToAutoDeliveryAction} submitLabel="Deliver automatically now" confirm="Nobody has topped up this order by hand yet, and you want it delivered automatically now?">

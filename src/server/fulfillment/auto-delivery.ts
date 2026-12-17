@@ -66,8 +66,8 @@ async function systemNote(orderId: string, body: string, visibility: "INTERNAL" 
 type ItemRef = { fulfillmentMode: string; product: { fulfillmentProvider: string }; package: { supplierProvider: string | null } };
 
 /**
- * The service an order line goes to: the package's own choice when set (e.g. one package only Karauti
- * sells), otherwise the product's.
+ * The API an order line goes to: the one chosen on its package. The product's value is only a
+ * fallback for packages saved before the choice moved to each package.
  */
 export function itemProvider(item: Pick<ItemRef, "product" | "package">): string {
   return item.package.supplierProvider || item.product.fulfillmentProvider;

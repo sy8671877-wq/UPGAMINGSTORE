@@ -54,7 +54,7 @@ export default async function DeliveryPage() {
     }),
     db.supplierOrder.findMany({ orderBy: { createdAt: "desc" }, take: 30, include: { order: { select: { id: true, orderNumber: true } } } }),
     db.product.findMany({
-      where: { fulfillmentMode: "AUTOMATIC", fulfillmentProvider: { in: [BOTUWA_PROVIDER_ID, KARAUTI_PROVIDER_ID] } },
+      where: { fulfillmentMode: "AUTOMATIC" },
       include: { packages: { orderBy: { sortOrder: "asc" } } },
       orderBy: { name: "asc" },
     }),
@@ -73,7 +73,7 @@ export default async function DeliveryPage() {
     <div className="space-y-8">
       <PageHeader
         title="Auto delivery (Botuwa & Karauti)"
-        description="Paid orders for products set to “Automatic via Botuwa” or “Automatic via Karauti” are topped up on your own supplier account and completed automatically. Anything that fails comes back here."
+        description="Paid orders for products set to Automatic delivery are topped up on your own supplier account and completed automatically. Anything that fails comes back here."
       />
 
       {attention.length > 0 && (
@@ -184,7 +184,7 @@ export default async function DeliveryPage() {
       <Panel title="Products delivered automatically">
         {autoProducts.length === 0 ? (
           <p className="text-sm text-muted">
-            None yet. Open a product in <Link href="/admin/products" className="text-neon-soft">Products</Link>, put the Botuwa or Karauti product code in each package&apos;s “Supplier product code”, then set Delivery to “Automatic via Botuwa” or “Automatic via Karauti”.
+            None yet. Open a product in <Link href="/admin/products" className="text-neon-soft">Products</Link>, choose each package&apos;s API (Botuwa or Karauti) and put its product code in “Supplier product code”, then set Delivery to “Automatic”.
           </p>
         ) : (
           <Table className="border-0 bg-transparent">

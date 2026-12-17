@@ -23,31 +23,40 @@ async function orderSupplierNames(orderId: string) {
   return rows.length ? rows.map((r) => supplierLabel(r.provider)).join(" and ") : "the supplier";
 }
 
-/** Product → how it is delivered (manual, or automatic via Botuwa / Karauti) and whether the player name is checked. */
+/**
+ * Product → manual, or automatic. With automatic, every package is sent to the API (Botuwa / Karauti)
+ * chosen on that package, so each active package must have one plus a valid product code for it.
+ */
 export async function saveProductDeliveryAction(_: FormState, fd: FormData) {
   return adminAction(PERMISSIONS.PRODUCTS_MANAGE, async (user) => {
     const productId = str(fd, "productId");
     const mode = str(fd, "mode");
     const nameCheck = str(fd, "nameCheck");
     if (!productId) throw new AdminError("Missing product.");
-    const supplier = mode === "manual" ? null : getSupplier(mode);
-    if (mode !== "manual" && !supplier) throw new AdminError("Choose a delivery mode.");
+    if (mode !== "manual" && mode !== "automatic") throw new AdminError("Choose a delivery mode.");
     if (nameCheck && !NAME_CHECK_OPTIONS.some(([v]) => v === nameCheck)) throw new AdminError("Unknown name check.");
-    const product = await db.product.findUniqueOrThrow({ where: { id: productId }, include: { packages: true } });
-    if (supplier) {
-      // Each package goes to its own service when one is chosen on it, otherwise to this one.
-      const missing = product.packages.filter((p) => p.isActive && !(getSupplier(p.supplierProvider) ?? supplier).normalizeCode(p.supplierProductCode));
+    const product = await db.product.findUniqueOrThrow({ where: { id: productId }, include: { packages: { orderBy: { sortOrder: "asc" } } } });
+    const active = product.packages.filter((p) => p.isActive);
+    let services: ReturnType<typeof getSupplier>[] = [];
+    if (mode === "automatic") {
+      if (active.length === 0) throw new AdminError("Add an active package first.");
+      const noApi = active.filter((p) => !getSupplier(p.supplierProvider));
+      if (noApi.length) throw new AdminError(`Choose the API (Botuwa or Karauti) on every active package first (missing: ${noApi.map((p) => p.name).join(", ")}).`);
+      const missing = active.filter((p) => !getSupplier(p.supplierProvider)!.normalizeCode(p.supplierProductCode));
       if (missing.length) {
         throw new AdminError(
-          `Add a valid product code to every active package first (missing or invalid: ${missing.map((p) => `${p.name} → ${(getSupplier(p.supplierProvider) ?? supplier).label}`).join(", ")}).`,
+          `Add a valid product code to every active package first (missing or invalid: ${missing.map((p) => `${p.name} → ${getSupplier(p.supplierProvider)!.label}`).join(", ")}).`,
         );
       }
+      services = [...new Map(active.map((p) => [p.supplierProvider, getSupplier(p.supplierProvider)!])).values()];
     }
+    const auto = mode === "automatic";
     await db.product.update({
       where: { id: productId },
       data: {
-        fulfillmentMode: supplier ? "AUTOMATIC" : "MANUAL",
-        fulfillmentProvider: supplier ? supplier.id : "manual",
+        fulfillmentMode: auto ? "AUTOMATIC" : "MANUAL",
+        // Routing is per package; this only records that the product is on a supplier API.
+        fulfillmentProvider: auto ? services[0]!.id : "manual",
         nameCheck: nameCheck || null,
       },
     });
@@ -56,12 +65,14 @@ export async function saveProductDeliveryAction(_: FormState, fd: FormData) {
       action: "product.delivery",
       entityType: "Product",
       entityId: productId,
-      summary: `${product.name}: delivery ${supplier ? `automatic (${supplier.label})` : "manual"}, name check ${nameCheck || "off"}`,
+      summary: `${product.name}: delivery ${auto ? `automatic (per package: ${services.map((x) => x!.label).join(", ")})` : "manual"}, name check ${nameCheck || "off"}`,
     });
-    if (!supplier) return "Saved. This product is delivered manually.";
-    return supplier.configured()
-      ? `Saved. New paid orders for this product are now delivered automatically through ${supplier.label}.`
-      : `Saved. ${supplier.label} is not set up on the server yet (${supplier.envNames}), so orders stay with staff until it is.`;
+    if (!auto) return "Saved. This product is delivered manually.";
+    const notReady = services.filter((x) => !x!.configured());
+    const names = services.map((x) => x!.label).join(" and ");
+    return notReady.length
+      ? `Saved. ${notReady.map((x) => `${x!.label} is not set up on the server yet (${x!.envNames})`).join("; ")}, so those packages stay with staff until it is.`
+      : `Saved. New paid orders for this product are now topped up automatically, each package through its own API (${names}).`;
   });
 }
 

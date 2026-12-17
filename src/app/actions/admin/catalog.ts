@@ -152,11 +152,12 @@ export async function savePackageAction(_: FormState, fd: FormData) {
     if (supplierProvider && !(supplierProvider in SUPPLIERS)) throw new AdminError("Unknown delivery service.");
     const supplierProductCode = optStr(fd, "supplierProductCode")?.replace(/\s+/g, "").slice(0, 80) ?? null;
     const product = await db.product.findUniqueOrThrow({ where: { id: productId } });
-    // A product already on automatic delivery: this package must carry a valid code for the service it goes to.
+    // A product on automatic delivery: this package must name its API and carry a valid code for it.
     const isActive = bool(fd, "isActive");
     if (product.fulfillmentMode === "AUTOMATIC" && isActive) {
-      const service = getSupplier(supplierProvider || product.fulfillmentProvider);
-      if (service && !service.normalizeCode(supplierProductCode)) throw new AdminError(`This product is delivered automatically: add a valid ${service.label} product code for this package.`);
+      const service = getSupplier(supplierProvider);
+      if (!service) throw new AdminError("This product is delivered automatically: choose the API (Botuwa or Karauti) for this package.");
+      if (!service.normalizeCode(supplierProductCode)) throw new AdminError(`This product is delivered automatically: add a valid ${service.label} product code for this package.`);
     }
     const data = {
       name: name.slice(0, 80),
@@ -196,7 +197,7 @@ export async function savePackageAction(_: FormState, fd: FormData) {
           action: priceChanged ? "package.price" : "package.update",
           entityType: "ProductPackage",
           entityId: id,
-          summary: `Updated package ${data.name}${priceChanged ? ` — price ${before.pricePaisa / 100}→${pricePaisa / 100}, cost ${before.costPaisa / 100}→${costPaisa / 100}, reseller ${np(before.resellerPricePaisa)}→${np(resellerPricePaisa)}` : ""}${serviceChanged ? ` — service ${before.supplierProvider ?? "product's"}→${supplierProvider ?? "product's"}` : ""}`,
+          summary: `Updated package ${data.name}${priceChanged ? ` — price ${before.pricePaisa / 100}→${pricePaisa / 100}, cost ${before.costPaisa / 100}→${costPaisa / 100}, reseller ${np(before.resellerPricePaisa)}→${np(resellerPricePaisa)}` : ""}${serviceChanged ? ` — API ${before.supplierProvider ?? "none"}→${supplierProvider ?? "none"}` : ""}`,
         }, tx);
       });
       if ((imageKey || removeImage) && before.imageKey) await storage.delete(before.imageKey);

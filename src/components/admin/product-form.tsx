@@ -5,7 +5,7 @@ import { ProductArt } from "@/components/store/product-art";
 
 type Product = {
   id: string; name: string; slug: string; categoryId: string; status: string; shortDescription: string | null; description: string | null;
-  instructions: string | null; deliveryTimeText: string | null; accentColor: string | null; sortOrder: number; isFeatured: boolean; isPopular: boolean; imageKey: string | null;
+  instructions: string | null; deliveryTimeText: string | null; accentColor: string | null; sortOrder: number; isFeatured: boolean; isPopular: boolean; isOutOfStock: boolean; imageKey: string | null;
   cardLabel: string | null;
 };
 
@@ -47,6 +47,7 @@ export function ProductForm({ product, categories }: { product?: Product; catego
           <div className="flex flex-wrap gap-6">
             <Check name="isFeatured" label="Featured on homepage" defaultChecked={product?.isFeatured} />
             <Check name="isPopular" label="Show in Popular" defaultChecked={product?.isPopular} />
+            <Check name="isOutOfStock" label="Out of stock (stamp on the card, orders stopped)" defaultChecked={product?.isOutOfStock} />
           </div>
         </div>
       </div>

@@ -28,6 +28,7 @@ export const publicProductCardSelect = {
   deliveryTimeText: true,
   createdAt: true,
   cardLabel: true,
+  isOutOfStock: true,
   category: { select: { name: true, slug: true } },
   packages: {
     where: { isActive: true },
@@ -99,6 +100,7 @@ export const getProductBySlug = cache(async (slug: string) => {
       deliveryTimeText: true,
       nameCheck: true,
       fulfillmentMode: true,
+      isOutOfStock: true,
       category: { select: { name: true, slug: true } },
       packages: { where: { isActive: true }, select: publicPackageSelect, orderBy: [{ sortOrder: "asc" }, { pricePaisa: "asc" }] },
       inputFields: { orderBy: { sortOrder: "asc" } },

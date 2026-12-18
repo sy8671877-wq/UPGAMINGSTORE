@@ -94,7 +94,7 @@ export async function saveProductAction(_: FormState, fd: FormData) {
       sortOrder: optInt(fd, "sortOrder") ?? 0,
       cardLabel: optStr(fd, "cardLabel")?.replace(/\s+/g, " ") ?? null,
     });
-    const flags = { isFeatured: bool(fd, "isFeatured"), isPopular: bool(fd, "isPopular") };
+    const flags = { isFeatured: bool(fd, "isFeatured"), isPopular: bool(fd, "isPopular"), isOutOfStock: bool(fd, "isOutOfStock") };
     const image = file(fd, "image");
     const imageKey = image ? (await storeUploadedImage(image, { visibility: "public", folder: "products", maxWidth: 1200 })).key : undefined;
 

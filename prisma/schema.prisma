@@ -145,6 +145,7 @@ model Product {
   // Player-name check shown on the product page: "botuwa:game:free-fire", "botuwa:product:mlbb" or null
   nameCheck           String?
   cardLabel           String? // short text in the card's top-left corner, e.g. "Auto Delivery"
+  isOutOfStock        Boolean         @default(false) // admin switch: "OUT OF STOCK" stamp, no new orders
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
 

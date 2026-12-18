@@ -81,6 +81,8 @@ export async function quoteCart(
     };
     if (product.status !== "ACTIVE" || !pkg.isActive || !product.category.isActive) {
       base.error = "This item is currently unavailable.";
+    } else if (product.isOutOfStock) {
+      base.error = "Out of stock.";
     } else if (line.quantity > pkg.maxPerOrder) {
       base.error = `You can order at most ${pkg.maxPerOrder} of this package at once.`;
     } else if (pkg.stock !== null && pkg.stock < line.quantity) {

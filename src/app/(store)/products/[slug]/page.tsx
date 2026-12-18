@@ -4,6 +4,7 @@ import { BadgePercent, Clock, ShieldCheck, Wallet } from "lucide-react";
 import { getProductBySlug } from "@/server/catalog/queries";
 import { getSettings } from "@/server/settings";
 import { ProductArt } from "@/components/store/product-art";
+import { OutOfStockStamp } from "@/components/store/out-of-stock-stamp";
 import { OrderForm } from "@/components/store/order-form";
 import { getBotuwaConfig, parseNameCheck } from "@/server/fulfillment/botuwa";
 import { RichText } from "@/components/ui/misc";
@@ -45,7 +46,7 @@ function productLd(p: ProductDetail): WithContext<Product> {
   const text = (p.shortDescription ?? p.description ?? "").replace(/[#*_`>]/g, "").replace(/\s+/g, " ").trim();
   const prices = p.packages.map((k) => k.pricePaisa);
   // A package with stock 0 shows "Out of stock" on the page; stock null means not tracked (available).
-  const available = p.packages.some((k) => k.stock !== 0);
+  const available = !p.isOutOfStock && p.packages.some((k) => k.stock !== 0);
   return {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -102,7 +103,9 @@ export default async function ProductPage({ params }: { params: Params }) {
   const rp = new Map(resellerPrices.map((r) => [r.id, r.resellerPricePaisa!]));
   const packages = product.packages.map((p) => {
     const r = rp.get(p.id);
-    return r !== undefined && r < p.pricePaisa ? { ...p, pricePaisa: r, compareAtPaisa: p.pricePaisa } : r !== undefined ? { ...p, pricePaisa: r } : p;
+    const priced = r !== undefined && r < p.pricePaisa ? { ...p, pricePaisa: r, compareAtPaisa: p.pricePaisa } : r !== undefined ? { ...p, pricePaisa: r } : p;
+    // Out of stock: every package shows "Out of stock" and can't be picked (the server refuses it too).
+    return product.isOutOfStock ? { ...priced, stock: 0 } : priced;
   });
   const buy = {
     signedIn: !!user,
@@ -124,8 +127,9 @@ export default async function ProductPage({ params }: { params: Params }) {
         {/* Phones get a compact header below; the big art and details sit beside the form on wide screens. */}
         <aside className="hidden space-y-5 lg:sticky lg:top-28 lg:block lg:self-start">
           <div className="overflow-hidden rounded-[var(--radius-card)] border border-line shadow-glow">
-            <div className="aspect-square">
-              <ProductArt name={product.name} imageKey={product.imageKey} accent={product.accentColor} size="lg" priority />
+            <div className="relative aspect-square">
+              <ProductArt name={product.name} imageKey={product.imageKey} accent={product.accentColor} size="lg" priority className={product.isOutOfStock ? "opacity-60 grayscale" : undefined} />
+              {product.isOutOfStock && <OutOfStockStamp size="lg" />}
             </div>
           </div>
           <div className="surface space-y-3 p-5 text-sm">
@@ -141,12 +145,15 @@ export default async function ProductPage({ params }: { params: Params }) {
 
         <div>
           <div className="flex items-center gap-4">
-            <div className="size-16 shrink-0 overflow-hidden rounded-2xl border border-line lg:hidden">
-              <ProductArt name={product.name} imageKey={product.imageKey} accent={product.accentColor} size="sm" priority />
+            <div className="relative size-16 shrink-0 overflow-hidden rounded-2xl border border-line lg:hidden">
+              <ProductArt name={product.name} imageKey={product.imageKey} accent={product.accentColor} size="sm" priority className={product.isOutOfStock ? "opacity-60 grayscale" : undefined} />
             </div>
             <div className="min-w-0">
               <p className="eyebrow">{product.category.name}</p>
               <h1 className="mt-1 text-2xl font-bold sm:text-4xl">{product.name}</h1>
+              {product.isOutOfStock && (
+                <p className="mt-2 inline-block -rotate-2 rounded border-2 border-danger px-2 py-0.5 font-display text-sm font-black uppercase tracking-wider text-danger" data-testid="out-of-stock">Out of stock</p>
+              )}
             </div>
           </div>
           {product.shortDescription && <p className="mt-3 hidden text-muted sm:block">{product.shortDescription}</p>}

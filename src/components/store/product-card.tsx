@@ -2,12 +2,13 @@ import Link from "next/link";
 import { ArrowUpRight, Zap } from "lucide-react";
 import type { ProductCardData } from "@/server/catalog/queries";
 import { ProductArt } from "./product-art";
+import { OutOfStockStamp } from "./out-of-stock-stamp";
 import { cn } from "@/lib/utils";
 
 export function ProductCard({ product, priority }: { product: ProductCardData; priority?: boolean }) {
   const prices = product.packages;
   const from = prices[0]?.pricePaisa;
-  const soldOut = prices.length > 0 && prices.every((p) => p.stock === 0);
+  const soldOut = product.isOutOfStock || (prices.length > 0 && prices.every((p) => p.stock === 0));
   const hasLabel = !!product.cardLabel;
   return (
     <Link
@@ -16,7 +17,7 @@ export function ProductCard({ product, priority }: { product: ProductCardData; p
       data-priority={priority ? "1" : undefined}
     >
       <div className="relative aspect-square overflow-hidden sm:aspect-[4/3]">
-        <ProductArt name={product.name} imageKey={product.imageKey} accent={product.accentColor} className="transition duration-500 group-hover:scale-105" size="responsive" />
+        <ProductArt name={product.name} imageKey={product.imageKey} accent={product.accentColor} className={cn("transition duration-500 group-hover:scale-105", soldOut && "opacity-60 grayscale")} size="responsive" />
         <div className="absolute inset-x-0 bottom-0 hidden h-1/2 bg-gradient-to-t from-coal to-transparent sm:block" />
         {/* Corner tab: the product's own short label, set in Admin → Products. */}
         {hasLabel && (
@@ -27,10 +28,7 @@ export function ProductCard({ product, priority }: { product: ProductCardData; p
             <span className="truncate">{product.cardLabel}</span>
           </span>
         )}
-        {/* Below the corner tab when there is one, so the two never overlap on narrow phone cards. */}
-        <div className={cn("absolute right-1.5 flex gap-1 sm:right-3 sm:gap-1.5", hasLabel ? "top-6 sm:top-10" : "top-1.5 sm:top-3")}>
-          {soldOut && <span className="rounded-full bg-coal-3 px-1.5 py-0.5 text-[9px] font-bold text-muted sm:px-2 sm:text-[11px]">SOLD OUT</span>}
-        </div>
+        {soldOut && <OutOfStockStamp size="card" />}
       </div>
       <div className="flex flex-1 flex-col justify-center p-2 sm:justify-start sm:p-4">
         <p className="hidden text-[11px] font-semibold uppercase tracking-widest text-faint sm:block">{product.category.name}</p>

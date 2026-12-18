@@ -2,6 +2,7 @@ import "server-only";
 import { syncActiveSupplierOrders } from "./fulfillment/auto-delivery";
 import { syncRecentGatewayPayments } from "./payments/gateway";
 import { creditPaidTopups } from "./wallet/service";
+import { autoCancelStaleOrders } from "./orders/auto-cancel";
 
 /**
  * A small in-process loop (started from src/instrumentation.ts) that follows work happening at other
@@ -23,6 +24,7 @@ export function startBackgroundSync() {
       await syncRecentGatewayPayments();
       await syncActiveSupplierOrders();
       await creditPaidTopups();
+      await autoCancelStaleOrders(); // every 10 min: unpaid orders older than 48 h
     } catch (err) {
       console.error("[background-sync] failed", err instanceof Error ? err.message : err);
     } finally {

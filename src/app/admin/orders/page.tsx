@@ -78,8 +78,8 @@ export default async function AdminOrders({ searchParams }: { searchParams: Prom
       <Pagination page={page} total={total} perPage={PER} href={(p) => href({ page: String(p) })} />
       <details className="surface mt-8 p-5">
         <summary className="cursor-pointer text-sm font-semibold">Housekeeping: cancel unpaid orders</summary>
-        <p className="mt-2 text-sm text-muted">Cancels orders still in &quot;Pending Payment&quot; after the given hours and returns their reserved stock and coupon uses. Orders with a submitted payment are never touched.</p>
-        <div className="mt-4"><ActionForm action={cancelStaleOrdersAction} inline submitLabel="Cancel unpaid orders" variant="danger" confirm="Cancel all unpaid orders older than this?"><F label="Older than (hours)" name="hours" type="number" defaultValue={24} min={1} /></ActionForm></div>
+        <p className="mt-2 text-sm text-muted">Cancels orders still in &quot;Pending Payment&quot; after the given hours and returns their reserved stock and coupon uses. Orders with a submitted payment are never touched. This also runs automatically every 10 minutes for orders unpaid for more than 48 hours.</p>
+        <div className="mt-4"><ActionForm action={cancelStaleOrdersAction} inline submitLabel="Cancel unpaid orders" variant="danger" confirm="Cancel all unpaid orders older than this?"><F label="Older than (hours)" name="hours" type="number" defaultValue={48} min={1} /></ActionForm></div>
       </details>
     </div>
   );

@@ -298,3 +298,96 @@ describe("APINepal online payments (real database, fake gateway)", () => {
     }
   });
 });
+
+const { cancelStalePendingOrders } = await import("@/server/orders/auto-cancel");
+
+describe("automatic cancel of orders unpaid for 48 hours", () => {
+  const ago = (h: number) => new Date(Date.now() - h * 3600_000);
+  async function age(orderId: string, hours: number) {
+    await db.order.update({ where: { id: orderId }, data: { createdAt: ago(hours) } });
+    await db.orderStatusHistory.updateMany({ where: { orderId }, data: { createdAt: ago(hours) } });
+    await db.gatewayPayment.updateMany({ where: { orderId }, data: { createdAt: ago(hours) } });
+  }
+  const status = async (id: string) => (await db.order.findUniqueOrThrow({ where: { id } })).status;
+
+  it("cancels only unpaid orders past 48 h, returns stock, and never touches a submitted screenshot", async () => {
+    await db.productPackage.update({ where: { id: packageId }, data: { stock: 10 } });
+    const old = await newOrder();
+    const fresh = await newOrder();
+    const proof = await newOrder();
+    expect((await db.productPackage.findUniqueOrThrow({ where: { id: packageId } })).stock).toBe(7);
+
+    await age(old.id, 49);
+    await age(fresh.id, 47);
+    await age(proof.id, 49);
+    // A payment row waiting for staff blocks auto-cancel even if the order status says Pending Payment.
+    await db.paymentRecord.create({ data: { orderId: proof.id, methodCode: "apinepal", provider: "manual_qr", amountPaisa: proof.totalPaisa, transactionReference: `T${tag}`, status: "SUBMITTED" } });
+
+    const r = await cancelStalePendingOrders({ orderIds: [old.id, fresh.id, proof.id] });
+    expect(r.cancelled).toEqual([old.orderNumber]);
+    expect(await status(old.id)).toBe("CANCELLED");
+    expect(await status(fresh.id)).toBe("PENDING_PAYMENT");
+    expect(await status(proof.id)).toBe("PENDING_PAYMENT");
+    expect((await db.productPackage.findUniqueOrThrow({ where: { id: packageId } })).stock).toBe(8);
+
+    const hist = await db.orderStatusHistory.findFirstOrThrow({ where: { orderId: old.id, toStatus: "CANCELLED" } });
+    expect(hist.note).toMatch(/not paid within 48 hours/);
+    expect(hist.customerVisible).toBe(true);
+    expect(await db.adminActivityLog.count({ where: { action: "order.auto_cancel", entityId: old.id, actorId: null } })).toBe(1);
+
+    // Running again changes nothing.
+    expect((await cancelStalePendingOrders({ orderIds: [old.id] })).cancelled).toEqual([]);
+    await db.productPackage.update({ where: { id: packageId }, data: { stock: null } });
+  });
+
+  it("restarts the clock when an order returns to Pending Payment", async () => {
+    const o = await newOrder();
+    await age(o.id, 60);
+    await db.orderStatusHistory.create({ data: { orderId: o.id, fromStatus: "PENDING_VERIFICATION", toStatus: "PENDING_PAYMENT", note: "Screenshot rejected, resubmit", createdAt: ago(2) } });
+    expect((await cancelStalePendingOrders({ orderIds: [o.id] })).cancelled).toEqual([]);
+    expect(await status(o.id)).toBe("PENDING_PAYMENT");
+  });
+
+  it("re-checks online payments first: a paid one is applied, not cancelled; an abandoned one is cancelled", async () => {
+    const paid = await newOrder();
+    await gw.startGatewayPayment(paid.id);
+    const abandoned = await newOrder();
+    await gw.startGatewayPayment(abandoned.id);
+    const recent = await newOrder();
+    await gw.startGatewayPayment(recent.id);
+    await age(paid.id, 49);
+    await age(abandoned.id, 49);
+    await age(recent.id, 49);
+    await db.gatewayPayment.updateMany({ where: { orderId: recent.id }, data: { createdAt: ago(1) } }); // started paying an hour ago
+
+    const gp = await db.gatewayPayment.findFirstOrThrow({ where: { orderId: paid.id } });
+    remote.get(gp.providerPaymentId)!.status = "succeeded";
+
+    const r = await cancelStalePendingOrders({ orderIds: [paid.id, abandoned.id, recent.id] });
+    expect(r.cancelled).toEqual([abandoned.orderNumber]);
+    expect(await status(paid.id)).not.toBe("CANCELLED");
+    expect(await status(recent.id)).toBe("PENDING_PAYMENT");
+    expect(await status(abandoned.id)).toBe("CANCELLED");
+
+    // A payment that still arrives after the cancel is flagged for staff, never applied to the cancelled order.
+    const late = await db.gatewayPayment.findFirstOrThrow({ where: { orderId: abandoned.id } });
+    remote.get(late.providerPaymentId)!.status = "succeeded";
+    expect(await gw.syncGatewayPayment(late.id)).toBe("needs_review");
+    expect(await status(abandoned.id)).toBe("CANCELLED");
+  });
+
+  it("skips (tries again later) when the gateway cannot be reached", async () => {
+    const o = await newOrder();
+    await gw.startGatewayPayment(o.id);
+    await age(o.id, 49);
+    const saved = process.env.APINEPAL_SECRET_KEY;
+    process.env.APINEPAL_SECRET_KEY = "sk_test_wrong";
+    try {
+      const r = await cancelStalePendingOrders({ orderIds: [o.id] });
+      expect(r.skipped).toEqual([o.orderNumber]);
+      expect(await status(o.id)).toBe("PENDING_PAYMENT");
+    } finally {
+      process.env.APINEPAL_SECRET_KEY = saved;
+    }
+  });
+});

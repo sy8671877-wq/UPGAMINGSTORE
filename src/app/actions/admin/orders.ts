@@ -1,13 +1,12 @@
 "use server";
-import { syncOrderGatewayPayments } from "@/server/payments/gateway";
+import { cancelStalePendingOrders } from "@/server/orders/auto-cancel";
 import { z } from "zod";
 import { adminAction, AdminError, bool, optStr, str } from "@/server/admin-action";
 import { PERMISSIONS } from "@/server/auth/permissions";
 import { approvePayment, rejectPayment } from "@/server/payments/service";
-import { addOrderNote, adminUpdateOrderStatus, recordRefund, transitionOrder } from "@/server/orders/service";
+import { addOrderNote, adminUpdateOrderStatus, recordRefund } from "@/server/orders/service";
 import { ORDER_STATUSES, type OrderStatusValue } from "@/domain/order-status";
 import { nprToPaisa } from "@/lib/money";
-import { db } from "@/server/db";
 import { audit } from "@/server/audit";
 import type { FormState } from "@/lib/validation";
 
@@ -65,22 +64,13 @@ export async function refundAction(_: FormState, fd: FormData) {
   });
 }
 
-/** Manual housekeeping: cancel unpaid orders older than N hours (releases reserved stock). */
+/** Manual housekeeping: cancel unpaid orders older than N hours now (the same check runs by itself at 48 h). */
 export async function cancelStaleOrdersAction(_: FormState, fd: FormData) {
   return adminAction(PERMISSIONS.ORDERS_MANAGE, async (user) => {
     const hours = Math.max(1, Math.min(720, Number(str(fd, "hours")) || 24));
-    const stale = await db.order.findMany({ where: { status: "PENDING_PAYMENT", createdAt: { lt: new Date(Date.now() - hours * 3600_000) } }, select: { id: true, gatewayPayments: { where: { status: "PENDING" }, select: { id: true } } } });
-    for (const o of stale) {
-      // Never cancel an order whose online payment actually went through.
-      if (o.gatewayPayments.length > 0) {
-        const r = await syncOrderGatewayPayments(o.id).catch(() => null);
-        if (r === "paid" || r === "needs_review") continue;
-      }
-      await db.$transaction((tx) =>
-        transitionOrder(tx, { orderId: o.id, from: "PENDING_PAYMENT", to: "CANCELLED", actorId: user.id, note: `Cancelled: not paid within ${hours} hours`, extra: { cancelledAt: new Date() } }),
-      ).catch(() => {});
-    }
-    await audit({ actorId: user.id, action: "order.cancel_stale", entityType: "Order", summary: `Cancelled ${stale.length} unpaid orders older than ${hours}h` });
-    return `Checked ${stale.length} unpaid order(s) older than ${hours}h; unpaid ones were cancelled.`;
+    const r = await cancelStalePendingOrders({ hours, actorId: user.id, limit: 1000 });
+    await audit({ actorId: user.id, action: "order.cancel_stale", entityType: "Order", summary: `Cancelled ${r.cancelled.length} unpaid order(s) older than ${hours}h`, metadata: { cancelled: r.cancelled, skipped: r.skipped } });
+    const skipped = r.skipped.length ? ` ${r.skipped.length} skipped (online payment to check: ${r.skipped.join(", ")}).` : "";
+    return `Cancelled ${r.cancelled.length} unpaid order(s) older than ${hours}h.${skipped}`;
   });
 }

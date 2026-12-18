@@ -2,11 +2,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, ExternalLink, HelpCircle, Loader2, QrCode, ShieldCheck, Smartphone, Wallet, X, Zap } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ExternalLink, HelpCircle, Loader2, QrCode, ShieldCheck, Smartphone, TicketPercent, Wallet, X, Zap } from "lucide-react";
+import { quoteCartAction } from "@/app/actions/checkout";
 import { quickBuyAction, quickBuyStatusAction, type QuickBuyResult } from "@/app/actions/quick-buy";
 import { formatNpr } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/form";
 
 export type BuyMethodOption = { code: string; name: string; kind: "wallet" | "online" | "manual" };
 type QrState = Extract<QuickBuyResult, { next: "qr" }>;
@@ -18,7 +20,7 @@ export function BuyDialog({
   item,
   packageName,
   quantity,
-  totalPaisa,
+  totalPaisa: listTotalPaisa,
   details,
   playerName,
   nameCheck,
@@ -39,6 +41,12 @@ export function BuyDialog({
   delivery: string;
 }) {
   const router = useRouter();
+  // Coupon: the discount and the new total always come from the server, never from the browser.
+  const [couponInput, setCouponInput] = useState("");
+  const [coupon, setCoupon] = useState<{ code: string; discountPaisa: number; totalPaisa: number } | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [couponBusy, setCouponBusy] = useState(false);
+  const totalPaisa = coupon?.totalPaisa ?? listTotalPaisa;
   const walletOk = walletPaisa >= totalPaisa;
   const [method, setMethod] = useState(
     () => (walletOk && methods.find((m) => m.kind === "wallet")) || methods.find((m) => m.kind === "online") || methods.find((m) => m.kind !== "wallet") || methods[0],
@@ -53,6 +61,25 @@ export function BuyDialog({
   function choose(m: BuyMethodOption) {
     setMethod(m);
     setError(null);
+    key.current = crypto.randomUUID();
+  }
+
+  async function applyCoupon() {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
+    setCouponBusy(true);
+    setCouponError(null);
+    const q = await quoteCartAction({ items: [item], couponCode: code }).catch(() => ({ error: "Connection problem. Please try again." }));
+    setCouponBusy(false);
+    if ("error" in q) return setCouponError(q.error);
+    if (!q.coupon) return setCouponError(q.couponError ?? "This coupon can't be used.");
+    setCoupon({ code: q.coupon.code, discountPaisa: q.discountPaisa, totalPaisa: q.totalPaisa });
+    key.current = crypto.randomUUID(); // a different total means a different order
+  }
+  function removeCoupon() {
+    setCoupon(null);
+    setCouponInput("");
+    setCouponError(null);
     key.current = crypto.randomUUID();
   }
 
@@ -86,7 +113,7 @@ export function BuyDialog({
     if (!method) return;
     setPhase("placing");
     setError(null);
-    const res = await quickBuyAction({ idempotencyKey: key.current, paymentMethod: method.code, item }).catch(() => ({ ok: false as const, message: "Connection problem. Please try again." }));
+    const res = await quickBuyAction({ idempotencyKey: key.current, paymentMethod: method.code, item, couponCode: coupon?.code }).catch(() => ({ ok: false as const, message: "Connection problem. Please try again." }));
     if (!res.ok) {
       if ("needLogin" in res && res.needLogin) return router.push(`/login?next=${encodeURIComponent(window.location.pathname)}`);
       setError(res.message);
@@ -160,10 +187,39 @@ export function BuyDialog({
               ))}
               <Row label="Item package"><span className="font-semibold">{packageName}{quantity > 1 ? ` × ${quantity}` : ""}</span></Row>
               <Row label="Delivery"><span className="font-semibold">{delivery}</span></Row>
+              {coupon && (
+                <Row label={`Coupon ${coupon.code}`}><span className="font-semibold text-success" data-testid="coupon-discount">− {formatNpr(coupon.discountPaisa)}</span></Row>
+              )}
               <div className="border-t border-line pt-3">
                 <Row label="Total payable"><span className="font-display text-xl font-bold text-neon-soft">{formatNpr(totalPaisa)}</span></Row>
               </div>
             </dl>
+
+            <div className="mt-4">
+              <label htmlFor="buy-coupon" className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold"><TicketPercent className="size-4 text-neon-soft" /> Coupon code</label>
+              <div className="flex gap-2">
+                <Input
+                  id="buy-coupon"
+                  value={coupon ? coupon.code : couponInput}
+                  onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponError(null); }}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void applyCoupon(); } }}
+                  placeholder="Have a code? Enter it"
+                  maxLength={40}
+                  readOnly={!!coupon}
+                  disabled={phase === "placing"}
+                  className="font-mono uppercase"
+                />
+                {coupon ? (
+                  <Button type="button" variant="secondary" onClick={removeCoupon} disabled={phase === "placing"}>Remove</Button>
+                ) : (
+                  <Button type="button" variant="secondary" onClick={() => void applyCoupon()} disabled={!couponInput.trim() || couponBusy || phase === "placing"}>
+                    {couponBusy ? <Loader2 className="size-4 animate-spin" /> : "Apply"}
+                  </Button>
+                )}
+              </div>
+              {couponError && <p role="alert" className="mt-1.5 text-xs text-danger">{couponError}</p>}
+              {coupon && <p className="mt-1.5 text-xs text-success">Coupon {coupon.code} applied. You save {formatNpr(coupon.discountPaisa)}.</p>}
+            </div>
 
             <p className="mb-2 mt-5 text-sm font-semibold">Payment method</p>
             <div role="radiogroup" aria-label="Payment method" className="space-y-2">

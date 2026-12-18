@@ -16,6 +16,7 @@ const input = z.object({
   idempotencyKey: z.string().uuid(),
   paymentMethod: z.string().min(1).max(40),
   item: cartLineSchema,
+  couponCode: z.string().trim().max(40).optional(),
 });
 
 export type QuickBuyResult =
@@ -38,6 +39,7 @@ export async function quickBuyAction(raw: unknown): Promise<QuickBuyResult> {
   let order;
   try {
     await enforceRateLimit(RATE_LIMITS.quickBuy);
+    if (parsed.data.couponCode) await enforceRateLimit(RATE_LIMITS.coupon);
     // Never take money for a player ID the game says does not exist.
     const players = await assertPlayersExist([parsed.data.item]);
     if (!players.ok) return { ok: false, message: players.message, wrongId: true };
@@ -48,7 +50,7 @@ export async function quickBuyAction(raw: unknown): Promise<QuickBuyResult> {
       customerEmail: user.email,
       customerPhone: user.phone ?? "",
       paymentMethod: parsed.data.paymentMethod,
-      couponCode: null,
+      couponCode: parsed.data.couponCode ? parsed.data.couponCode.toUpperCase() : null, // checked and priced on the server
       customerNote: null,
       items: [parsed.data.item],
     }));

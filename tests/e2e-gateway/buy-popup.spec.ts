@@ -60,7 +60,9 @@ test("signed-out Buy now asks to sign in; Google sign-in returns to the product"
   await expect(dialog.getByRole("heading", { name: "Scan to pay NPR 140" })).toBeVisible();
   await expect(dialog.getByAltText(/QR/)).toBeVisible();
   await expect(dialog.getByText("Waiting for your payment…")).toBeVisible();
-  await expect(dialog.getByRole("link", { name: /nBank by Nabil/ })).toHaveAttribute("href", "https://apinepal.com/api/pay/open/nabil");
+  // Only the QR: no list of bank apps.
+  await expect(dialog.getByText("Open your bank app")).toHaveCount(0);
+  await expect(dialog.getByRole("link", { name: /nBank by Nabil/ })).toHaveCount(0);
   await page.screenshot({ path: "screenshots/mobile-buy-qr.png" });
 
   // The gateway reports the payment as paid; the popup notices on its own.

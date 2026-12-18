@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, ExternalLink, HelpCircle, Loader2, QrCode, ShieldCheck, Smartphone, TicketPercent, Wallet, X, Zap } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ExternalLink, HelpCircle, Loader2, QrCode, ShieldCheck, TicketPercent, Wallet, X, Zap } from "lucide-react";
 import { quoteCartAction } from "@/app/actions/checkout";
 import { quickBuyAction, quickBuyStatusAction, type QuickBuyResult } from "@/app/actions/quick-buy";
 import { formatNpr } from "@/lib/money";
@@ -288,23 +288,6 @@ export function BuyDialog({
             <p className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-line bg-coal-2 p-3 text-sm" aria-live="polite">
               <Loader2 className="size-4 animate-spin text-neon-soft" /> Waiting for your payment…
             </p>
-
-            {qr.bankApps.length > 0 && (
-              <div className="mt-5 text-left">
-                <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><Smartphone className="size-4 text-neon-soft" /> Paying on this phone? Open your bank app</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {qr.bankApps.map((a) => (
-                    <a key={a.id} href={a.openUrl} className="flex items-center gap-2 rounded-xl border border-line bg-coal-2 p-2 text-xs font-semibold hover:border-neon/50">
-                      {a.logoUrl && (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={a.logoUrl} alt="" className="size-7 shrink-0 rounded-md bg-white object-contain" />
-                      )}
-                      <span className="line-clamp-2">{a.name}</span>
-                    </a>
-                  ))}
-                </div>
-              </div>
-            )}
 
             <div className="mt-5 flex flex-col gap-2 text-sm">
               {qr.checkoutUrl && (

@@ -55,3 +55,13 @@ export async function canAccessOrder(order: { id: string; userId: string | null 
   if (order.userId && (!user || order.userId !== user.id)) return false;
   return (await readGrants()).includes(order.id);
 }
+
+/**
+ * Only the customer who placed the order may act on it as the customer (e.g. review it): the owner
+ * of an account order, or, for a guest order, the browser holding its signed grant. Staff who can
+ * merely view orders do not count.
+ */
+export async function isOrderCustomer(order: { id: string; userId: string | null }, user: SessionUser | null) {
+  if (order.userId) return !!user && order.userId === user.id;
+  return (await readGrants()).includes(order.id);
+}

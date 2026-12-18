@@ -1,9 +1,11 @@
 import { SITE_FACTS } from "@/server/site-info";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckCircle2, Clock, Copy, Lock, MessageSquare } from "lucide-react";
+import { CheckCircle2, Clock, Copy, Lock, MessageSquare, Star } from "lucide-react";
 import { getCustomerOrder } from "@/server/orders/queries";
-import { canAccessOrder } from "@/server/orders/access";
+import { canAccessOrder, isOrderCustomer } from "@/server/orders/access";
+import { reviewable, reviewDisplayName } from "@/server/reviews/service";
+import { ReviewForm, Stars } from "@/components/store/reviews";
 import { getCurrentUser } from "@/server/auth/session";
 import { getSettings } from "@/server/settings";
 import { db } from "@/server/db";
@@ -47,6 +49,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
 
   const methodSelect = { name: true, qrImageKey: true, accountName: true, accountId: true, instructions: true, isManual: true, isActive: true } as const;
   const isTopup = order.kind === "WALLET_TOPUP";
+  const canReview = reviewable(order) && (await isOrderCustomer(order, user));
   const walletEligible = !isTopup && order.status === "PENDING_PAYMENT" && !!user && order.userId === user.id;
   const [settings, orderMethod, gateway, gatewayPayments, wallet] = await Promise.all([
     getSettings(),
@@ -162,6 +165,24 @@ export default async function OrderPage({ params, searchParams }: Props) {
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_380px]">
         <div className="space-y-8">
+          {canReview && (
+            <section data-testid="review-card">
+            <Card className="border-amber-400/30">
+              <h2 className="flex items-center gap-2 text-lg font-semibold"><Star className="size-5 fill-amber-400 text-amber-400" /> {order.review ? "Your review" : "How was your order?"}</h2>
+              {order.review ? (
+                <div className="mt-3">
+                  <Stars value={order.review.rating} className="text-xl" />
+                  {order.review.comment && <p className="mt-2 whitespace-pre-line break-words text-sm text-muted">{order.review.comment}</p>}
+                  <p className="mt-2 text-xs text-faint">Thank you for your review!</p>
+                </div>
+              ) : (
+                <div className="mt-4">
+                  <ReviewForm orderNumber={order.orderNumber} displayName={reviewDisplayName(order.customerName)} />
+                </div>
+              )}
+            </Card>
+            </section>
+          )}
           {status === "PENDING_PAYMENT" && (
             <Card className="border-neon/40 shadow-glow">
               <h2 className="text-xl font-semibold">Complete your payment</h2>

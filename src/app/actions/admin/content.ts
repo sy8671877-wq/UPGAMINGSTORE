@@ -7,6 +7,8 @@ import { getSettings, saveSetting } from "@/server/settings";
 import { storeUploadedImage } from "@/server/storage/images";
 import { storage } from "@/server/storage";
 import type { FormState } from "@/lib/validation";
+import { revalidatePath } from "next/cache";
+import { setReviewHidden } from "@/server/reviews/service";
 
 /** Only allow site-relative links or https URLs in admin-entered CTAs. */
 function href(fd: FormData, k: string): string | null {
@@ -181,5 +183,15 @@ export async function deleteContentAction(_: FormState, fd: FormData) {
     else throw new AdminError("Unknown item.");
     await audit({ actorId: user.id, action: `content.${kind}.delete`, entityType: kind, entityId: id, summary: `Deleted ${kind}` });
     return "Deleted.";
+  });
+}
+
+/** Hide a customer review from the store, or show it again. */
+export async function setReviewHiddenAction(_: FormState, fd: FormData) {
+  return adminAction(PERMISSIONS.CONTENT_MANAGE, async (user) => {
+    const hidden = str(fd, "hidden") === "true";
+    await setReviewHidden({ reviewId: str(fd, "id"), hidden, actorId: user.id });
+    revalidatePath("/products/[slug]", "page");
+    return hidden ? "Review hidden from the store." : "Review shown on the store again.";
   });
 }

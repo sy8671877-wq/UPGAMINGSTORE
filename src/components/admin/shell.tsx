@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   BarChart3, ClipboardList, Zap, CreditCard, FileText, FolderTree, Inbox, LayoutDashboard, LogOut, Menu, Package, Receipt,
-  ScrollText, Settings, Store, TicketPercent, Users, Wallet, X,
+  ScrollText, Settings, Star, Store, TicketPercent, Users, Wallet, X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { logoutAction } from "@/app/actions/auth";
@@ -20,6 +20,7 @@ const NAV: { href: string; label: string; icon: typeof Package; perm: string; ba
   { href: "/admin/coupons", label: "Coupons", icon: TicketPercent, perm: "coupons.manage" },
   { href: "/admin/customers", label: "Customers", icon: Users, perm: "customers.view" },
   { href: "/admin/wallets", label: "Wallet balances", icon: Wallet, perm: "customers.view" },
+  { href: "/admin/reviews", label: "Reviews", icon: Star, perm: "content.manage" },
   { href: "/admin/support", label: "Support inbox", icon: Inbox, perm: "customers.view", badge: "support" },
   { href: "/admin/reports", label: "Reports", icon: BarChart3, perm: "reports.view" },
   { href: "/admin/expenses", label: "Expenses", icon: Receipt, perm: "expenses.manage" },

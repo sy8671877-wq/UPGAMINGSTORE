@@ -20,6 +20,7 @@ export const RATE_LIMITS = {
   walletPay: { bucket: "walletpay", limit: 20, windowSeconds: 15 * 60 },
   googleSignIn: { bucket: "google", limit: 20, windowSeconds: 15 * 60 },
   quickBuy: { bucket: "quickbuy", limit: 15, windowSeconds: 60 * 60 },
+  review: { bucket: "review", limit: 10, windowSeconds: 60 * 60 },
 } satisfies Record<string, RateLimitRule>;
 
 /**

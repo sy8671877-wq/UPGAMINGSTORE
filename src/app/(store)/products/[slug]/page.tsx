@@ -17,7 +17,9 @@ import { formatNpr, paisaToNprString } from "@/lib/money";
 import type { BreadcrumbList, Product, WithContext } from "schema-dts";
 import { JsonLd } from "@/components/json-ld";
 import type { ProductDetail } from "@/server/catalog/queries";
-import { mediaUrl } from "@/lib/utils";
+import { formatDate, mediaUrl } from "@/lib/utils";
+import { getProductReviews } from "@/server/reviews/service";
+import { Stars } from "@/components/store/reviews";
 
 type Params = Promise<{ slug: string }>;
 
@@ -39,8 +41,10 @@ export async function generateMetadata({ params }: { params: Params }) {
   });
 }
 
-/** Product + price range from the active packages. No ratings, reviews or stock counts: the store has none to report. */
-function productLd(p: ProductDetail): WithContext<Product> {
+type Reviews = Awaited<ReturnType<typeof getProductReviews>>;
+
+/** Product + price range from the active packages, and the real customer reviews when there are any. */
+function productLd(p: ProductDetail, r: Reviews): WithContext<Product> {
   const url = absoluteUrl(`/products/${p.slug}`);
   const image = mediaUrl(p.imageKey);
   const text = (p.shortDescription ?? p.description ?? "").replace(/[#*_`>]/g, "").replace(/\s+/g, " ").trim();
@@ -68,6 +72,18 @@ function productLd(p: ProductDetail): WithContext<Product> {
           },
         }
       : {}),
+    ...(r.count > 0 && r.average !== null
+      ? {
+          aggregateRating: { "@type": "AggregateRating", ratingValue: r.average, reviewCount: r.count, bestRating: 5, worstRating: 1 },
+          review: r.reviews.slice(0, 5).map((v) => ({
+            "@type": "Review" as const,
+            reviewRating: { "@type": "Rating" as const, ratingValue: v.rating, bestRating: 5, worstRating: 1 },
+            author: { "@type": "Person" as const, name: v.displayName },
+            datePublished: v.createdAt.toISOString().slice(0, 10),
+            ...(v.comment ? { reviewBody: v.comment } : {}),
+          })),
+        }
+      : {}),
   };
 }
 
@@ -90,13 +106,14 @@ export default async function ProductPage({ params }: { params: Params }) {
   const { slug } = await params;
   const [product, settings, pay, user] = await Promise.all([getProductBySlug(slug), getSettings(), getStorePaymentSummary(), getCurrentUser()]);
   if (!product) notFound();
-  const [buyMethods, wallet, resellerPrices] = await Promise.all([
+  const [buyMethods, wallet, resellerPrices, reviews] = await Promise.all([
     getBuyMethods(!!user),
     user ? db.user.findUnique({ where: { id: user.id }, select: { walletBalancePaisa: true } }) : null,
     // Reseller prices are only ever loaded for an approved reseller's own page view.
     user?.isReseller
       ? db.productPackage.findMany({ where: { productId: product.id, resellerPricePaisa: { not: null } }, select: { id: true, resellerPricePaisa: true } })
       : [],
+    getProductReviews(product.id),
   ]);
   // Resellers see their price, with the normal price shown as the "was" price. The server prices the
   // order the same way (orders/quote.ts), so this is display only.
@@ -116,7 +133,7 @@ export default async function ProductPage({ params }: { params: Params }) {
 
   return (
     <div className="container-x py-8 sm:py-12">
-      <JsonLd<Product> data={productLd(product)} />
+      <JsonLd<Product> data={productLd(product, reviews)} />
       <JsonLd<BreadcrumbList> data={breadcrumbLd(product)} />
       <nav className="mb-6 text-sm text-faint" aria-label="Breadcrumb">
         <Link href="/games" className="hover:text-fg">Games</Link> /{" "}
@@ -151,6 +168,11 @@ export default async function ProductPage({ params }: { params: Params }) {
             <div className="min-w-0">
               <p className="eyebrow">{product.category.name}</p>
               <h1 className="mt-1 text-2xl font-bold sm:text-4xl">{product.name}</h1>
+              {reviews.count > 0 && reviews.average !== null && (
+                <a href="#reviews" className="mt-1.5 inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg" data-testid="rating-summary">
+                  <Stars value={reviews.average} /> <span className="font-semibold text-fg">{reviews.average.toFixed(1)}</span> ({reviews.count} review{reviews.count === 1 ? "" : "s"})
+                </a>
+              )}
               {product.isOutOfStock && (
                 <p className="mt-2 inline-block -rotate-2 rounded border-2 border-danger px-2 py-0.5 font-display text-sm font-black uppercase tracking-wider text-danger" data-testid="out-of-stock">Out of stock</p>
               )}
@@ -181,6 +203,30 @@ export default async function ProductPage({ params }: { params: Params }) {
             <section className="mt-12 border-t border-line pt-8">
               <h2 className="text-xl font-semibold">About this product</h2>
               <RichText text={product.description} className="mt-2" />
+            </section>
+          )}
+
+          {reviews.count > 0 && reviews.average !== null && (
+            <section id="reviews" className="mt-12 scroll-mt-28 border-t border-line pt-8" data-testid="reviews">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <h2 className="text-xl font-semibold">Customer reviews</h2>
+                <p className="flex items-center gap-2 text-sm text-muted">
+                  <Stars value={reviews.average} className="text-lg" /> <span className="text-lg font-bold text-fg">{reviews.average.toFixed(1)}</span> out of 5 · {reviews.count} review{reviews.count === 1 ? "" : "s"}
+                </p>
+              </div>
+              <p className="mt-1 text-xs text-faint">Only customers whose order was delivered can leave a review.</p>
+              <ul className="mt-5 space-y-3">
+                {reviews.reviews.map((r) => (
+                  <li key={r.id} className="rounded-xl border border-line bg-coal-2 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Stars value={r.rating} />
+                      <span className="text-xs text-faint">{formatDate(r.createdAt)}</span>
+                    </div>
+                    {r.comment && <p className="mt-2 whitespace-pre-line break-words text-sm">{r.comment}</p>}
+                    <p className="mt-2 text-xs text-muted"><span className="font-semibold text-fg">{r.displayName}</span>{r.packageName ? ` · bought ${r.packageName}` : ""}</p>
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
         </div>

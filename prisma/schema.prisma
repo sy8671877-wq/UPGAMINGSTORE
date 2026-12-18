@@ -56,6 +56,7 @@ model User {
   walletTransactions WalletTransaction[] @relation("WalletOwner")
   walletActions      WalletTransaction[] @relation("WalletActor")
   apiKeys            ResellerApiKey[]
+  reviews            Review[]
 
   @@index([roleId])
 }
@@ -152,6 +153,7 @@ model Product {
   packages    ProductPackage[]
   inputFields ProductInputField[]
   orderItems  OrderItem[]
+  reviews     Review[]
 
   @@index([categoryId])
   @@index([status])
@@ -264,6 +266,26 @@ model Coupon {
 
 // ───────────────────────────── Orders ─────────────────────────────
 
+// A customer's rating of a completed order, shown on the product page. One per order; staff can hide one.
+model Review {
+  id          String   @id @default(cuid())
+  orderId     String   @unique
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  rating      Int // 1–5 stars
+  comment     String?
+  displayName String // e.g. "Sita S." (never the full name, email or phone)
+  isHidden    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([productId, isHidden, createdAt])
+  @@index([createdAt])
+}
+
 enum OrderStatus {
   PENDING_PAYMENT
   PENDING_VERIFICATION
@@ -315,6 +337,7 @@ model Order {
   gatewayPayments GatewayPayment[]
   supplierOrders  SupplierOrder[]
   statusHistory   OrderStatusHistory[]
+  review          Review?
   notes          OrderNote[]
   refunds        Refund[]
   walletTransactions WalletTransaction[]

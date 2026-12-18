@@ -71,6 +71,33 @@ test("registered customer: order → pay → admin verifies → delivered", asyn
   await expect(page.getByRole("heading", { name: "Delivered!" })).toBeVisible();
   await expect(page.getByText("115 diamonds delivered to 987654321. Enjoy!").first()).toBeVisible();
   await expect(page.getByText("batch 42")).toHaveCount(0);
+
+  // Delivered: the customer rates it, and the review shows on the product page with a short name.
+  const reviewText = `Super fast delivery ${Date.now()}`;
+  const review = page.getByTestId("review-card");
+  await expect(review.getByRole("heading", { name: "How was your order?" })).toBeVisible();
+  await expect(review.getByText("Shown on the product page as “Aarav S.”")).toBeVisible();
+  await review.getByRole("radio", { name: "5 stars" }).click();
+  await review.locator("#review-comment").fill(reviewText);
+  await review.getByRole("button", { name: "Submit review" }).click();
+  await expect(review.getByText("Thank you for your review!")).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("review-card").getByRole("heading", { name: "Your review" })).toBeVisible();
+  await expect(page.getByTestId("review-card").getByRole("button", { name: "Submit review" })).toHaveCount(0);
+  await page.goto("/products/free-fire-diamonds");
+  await expect(page.getByTestId("rating-summary")).toBeVisible();
+  const card = page.getByTestId("reviews").locator("li", { hasText: reviewText });
+  await expect(card).toContainText("Aarav S.");
+  await expect(card).not.toContainText("Shrestha");
+  // Staff hide it: gone from the store.
+  await admin.goto("/admin/reviews");
+  const row = admin.locator("tr", { hasText: reviewText });
+  admin.once("dialog", (d) => d.accept());
+  await row.getByRole("button", { name: "Hide" }).click();
+  await expect(admin.getByText("Review hidden from the store.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(reviewText)).toHaveCount(0);
+
   await page.goto("/account/orders");
   await expect(page.getByText(orderNumber)).toBeVisible();
 

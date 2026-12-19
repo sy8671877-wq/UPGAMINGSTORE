@@ -126,6 +126,7 @@ export default async function ProductPage({ params }: { params: Params }) {
   });
   const buy = {
     signedIn: !!user,
+    guestCheckout: settings.checkout.guestCheckout,
     methods: buyMethods,
     walletPaisa: wallet?.walletBalancePaisa ?? 0,
     delivery: product.fulfillmentMode === "AUTOMATIC" ? "Instant (automatic)" : (product.deliveryTimeText ?? "Delivered by our team"),

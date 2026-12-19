@@ -54,7 +54,7 @@ export function OrderForm({
   /** Short tips shown under "Enter your ID" (product instructions, store-wide order instructions). */
   instructions?: string[];
   /** Present on the product page: "Buy now" opens the confirm-and-pay popup for signed-in customers. */
-  buy?: { signedIn: boolean; methods: BuyMethodOption[]; walletPaisa: number; delivery: string };
+  buy?: { signedIn: boolean; guestCheckout: boolean; methods: BuyMethodOption[]; walletPaisa: number; delivery: string };
 }) {
   const router = useRouter();
   const firstAvailable = packages.find((p) => p.stock !== 0);
@@ -134,16 +134,18 @@ export function OrderForm({
     setErrors({});
     const clean = Object.fromEntries(res.values.map((v) => [v.key, v.value]));
     if (buy) {
-      if (!buy.signedIn) {
+      if (!buy.signedIn && !buy.guestCheckout) {
         router.push(`/login?next=${encodeURIComponent(`/products/${product.slug}`)}`);
         return;
       }
-      if (buy.methods.length > 0) {
+      if (buy.signedIn && buy.methods.length > 0) {
         setConfirm({ fields: clean });
         return;
       }
     }
-    // No instant payment method to offer in the popup: finish on the checkout page instead.
+    // Guests (and accounts with no instant method to offer in the popup) finish on the checkout page:
+    // only this item, with their name, email and phone. Prices are worked out again on the server.
+    if (buy && !buy.signedIn) cart.clear();
     cart.add({ packageId: pkg.id, quantity, fields: clean, productName: product.name, packageName: pkg.name, productSlug: product.slug });
     router.push("/checkout");
   }
@@ -159,7 +161,7 @@ export function OrderForm({
         ? "Checking ID…"
         : wrongId
           ? `Fix ${idField?.label ?? "your ID"}`
-          : buy && !buy.signedIn
+          : buy && !buy.signedIn && !buy.guestCheckout
             ? "Sign in to buy"
             : "Buy now";
 
@@ -316,7 +318,15 @@ export function OrderForm({
             </Button>
           </div>
         </div>
-        {buy && !buy.signedIn && <p className="mt-2 hidden text-right text-xs text-faint sm:block">Sign in with Google or email. Your contact details come from your account.</p>}
+        {buy && !buy.signedIn && (
+          <p className="mt-2 text-right text-xs text-faint" data-testid="guest-hint">
+            {buy.guestCheckout ? (
+              <>No account needed. <a href={`/login?next=${encodeURIComponent(`/products/${product.slug}`)}`} className="font-semibold text-neon-soft hover:text-fg">Sign in</a> to use your wallet and keep your orders.</>
+            ) : (
+              <span className="hidden sm:inline">Sign in with Google or email. Your contact details come from your account.</span>
+            )}
+          </p>
+        )}
       </section>
       {confirm && pkg && buy && (
         <BuyDialog

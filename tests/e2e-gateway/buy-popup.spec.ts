@@ -33,13 +33,14 @@ test.afterAll(async () => {
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-test("signed-out Buy now asks to sign in; Google sign-in returns to the product", async ({ page }) => {
+test("signed-out: Sign in from the product page; Google sign-in returns to the product", async ({ page }) => {
   await page.goto("/products/free-fire-diamonds");
   await page.getByRole("radio", { name: /115 Diamonds/ }).click();
   await page.fill("#f-player_id", "987654321");
   await expect(page.getByTestId("name-check")).toContainText("Sita Gamer");
-  await expect(page.getByTestId("buy-now")).toHaveText(/Sign in to buy/);
-  await page.getByTestId("buy-now").click();
+  // Guests can buy too (checkout page); signing in gives the popup and the wallet.
+  await expect(page.getByTestId("buy-now")).toHaveText(/Buy now/);
+  await page.getByTestId("guest-hint").getByRole("link", { name: "Sign in" }).click();
   await page.waitForURL(/\/login\?next=%2Fproducts%2Ffree-fire-diamonds/);
   await page.getByRole("link", { name: /Continue with Google/ }).click();
   await page.waitForURL("**/products/free-fire-diamonds");

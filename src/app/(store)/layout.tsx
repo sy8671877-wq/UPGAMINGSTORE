@@ -13,6 +13,7 @@ import { getSiteInfo } from "@/server/site-info";
 import { organizationLd, websiteLd } from "@/server/structured-data";
 import { getRecentDeliveries } from "@/server/orders/recent-deliveries";
 import { RecentDeliveries } from "@/components/store/recent-deliveries";
+import { InAppBrowserBanner } from "@/components/store/in-app-browser";
 
 export default async function StoreLayout({ children }: { children: React.ReactNode }) {
   const [user, settings, categories, wording, info] = await Promise.all([getCurrentUser(), getSettings(), listCategories(), getPaymentWording(), getSiteInfo()]);
@@ -22,6 +23,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
     <div className="flex min-h-dvh flex-col">
       <JsonLd<Organization> data={organizationLd(info)} />
       <JsonLd<WebSite> data={websiteLd(info)} />
+      <InAppBrowserBanner />
       {settings.homepage.announcement && (
         <div className="bg-neon px-4 py-2 text-center text-xs font-semibold text-ink sm:text-sm">
           {settings.homepage.announcement}

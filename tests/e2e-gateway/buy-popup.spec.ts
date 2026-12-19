@@ -127,3 +127,13 @@ test("Google sign-in refuses a cancelled or tampered callback", async ({ page })
   await page.goto("/api/auth/google/callback?code=x&state=forged");
   await page.waitForURL(/\/login\?error=google_/);
 });
+
+test.describe("inside Messenger", () => {
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 13; SM-A515F; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0 Mobile Safari/537.36 [FB_IAB/Orca-Android;FBAV/441.0.0.25.108;]" });
+  test("the login page explains that Google sign-in is blocked there instead of showing the Google button", async ({ page }) => {
+    await page.goto("/login");
+    await expect(page.getByTestId("google-blocked")).toContainText("Google sign-in doesn't work inside Messenger.");
+    await expect(page.getByRole("link", { name: /Continue with Google/ })).toHaveCount(0);
+    await expect(page.locator("#email")).toBeVisible(); // email + password still works
+  });
+});
